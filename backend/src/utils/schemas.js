@@ -8,6 +8,11 @@ export const userSchema = z.object({
     name: z.string().min(1).max(255, "Le nom ne peut dépasser 255 caractères"),
 });
 
+export const loginSchema = z.object({
+    email: z.email(),
+    password: z.string().min(1),
+});
+
 export const signupSchema = userSchema.extend({
     phone: z.string().trim().min(1).max(20).optional(),
     address: z.object({
@@ -66,6 +71,12 @@ export const completeInterventionSchema = z.object({
     is_paid: z.boolean(),
 });
 
+export const myInterventionsQuerySchema = z.object({
+    sort: z.enum(['asc', 'desc']).default('desc'),
+    limit: z.coerce.number().int().positive().max(50).default(6),
+    offset: z.coerce.number().int().nonnegative().default(0),
+});
+
 export const technicianHistoryQuerySchema = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     zone_id: z.coerce.number().int().positive().optional(),
@@ -110,6 +121,27 @@ export const productSchema = z.object({
 
 export const addressCreateSchema = z.object({
     label: z.string().trim().min(3).max(255),
+});
+
+export const userListQuerySchema = z.object({
+    role: z.enum(['client', 'technician', 'admin']).optional(),
+    q: z.string().trim().max(100).optional().transform(v => v || undefined),
+    limit: z.coerce.number().int().positive().max(50).optional(),
+    offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const slotQuerySchema = z.object({
+    zone_id: z.coerce.number().int().positive(),
+    fee_id: z.coerce.number().int().positive(),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export const createSlotSchema = z.object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    start_at: z.string().regex(/^\d{2}:\d{2}:\d{2}$/),
+    ended_at: z.string().regex(/^\d{2}:\d{2}:\d{2}$/),
+    fee_id: z.coerce.number().int().positive(),
+    technician_id: z.coerce.number().int().positive(),
 });
 
 export const technicianCreateSchema = z.object({

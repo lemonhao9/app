@@ -1,13 +1,7 @@
-import { z } from 'zod';
 import * as slotService from '../services/slotService.js';
 import { BOOKING_HORIZON_DAYS } from '../utils/booking.js';
+import { slotQuerySchema, createSlotSchema } from '../utils/schemas.js';
 import { sendValidationError } from '../utils/validation.js';
-
-const slotQuerySchema = z.object({
-    zone_id: z.coerce.number().int().positive(),
-    fee_id: z.coerce.number().int().positive(),
-    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-});
 
 export async function getSlots(req, res, next) {
     const parsed = slotQuerySchema.safeParse(req.query);
@@ -21,14 +15,6 @@ export async function getSlots(req, res, next) {
         next(err);
     }
 }
-
-const createSlotSchema = z.object({
-    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    start_at: z.string().regex(/^\d{2}:\d{2}:\d{2}$/),
-    ended_at: z.string().regex(/^\d{2}:\d{2}:\d{2}$/),
-    fee_id: z.coerce.number().int().positive(),
-    technician_id: z.coerce.number().int().positive(),
-});
 
 export async function createSlot(req, res, next) {
     const parsed = createSlotSchema.safeParse(req.body);

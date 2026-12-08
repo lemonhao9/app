@@ -1,12 +1,6 @@
-import { z } from 'zod';
 import * as authService from '../services/authServices.js';
-import { signupSchema, passwordChangeSchema } from '../utils/schemas.js';
+import { signupSchema, loginSchema, passwordChangeSchema } from '../utils/schemas.js';
 import { sendValidationError } from '../utils/validation.js';
-
-const loginSchema = z.object({
-    email: z.email(),
-    password: z.string().min(1),
-});
 
 export async function signup(req, res, next) {
     const parsed = signupSchema.safeParse(req.body);

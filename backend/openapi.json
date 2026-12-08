@@ -1,0 +1,5893 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HomeCycl'Home API",
+    "version": "1.0.0",
+    "description": "API REST de réservation de réparations de vélos à domicile.\n\nCe fichier est généré par `npm run openapi` : ne pas le modifier à la main. Corps et paramètres de requête viennent des schémas zod de `src/utils/schemas.js`.\n\nErreurs : `{ \"error\": \"message\" }`, avec parfois `code` ; erreurs de validation : `{ \"error\": { \"formErrors\": [], \"fieldErrors\": {} } }`.\n\n## Chat temps réel (Socket.io)\n\nConnexion sur l'origine de l'API avec `auth: { token }` (même JWT que l'API REST).\n\n| Sens | Événement | Contenu |\n|------|-----------|---------|\n| client → serveur | `join:intervention` | `{ intervention_id }` : rejoint le salon si l'utilisateur a accès à l'intervention |\n| client → serveur | `message:send` | `{ intervention_id, content?, photo_url? }` |\n| serveur → clients | `message:new` | `{ user_id, intervention_id, content, photo_url, created_at }` |\n| serveur → client | `error` | `{ message }` : accès refusé ou erreur |\n\nLes messages ne sont pas enregistrés en base."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Système"
+    },
+    {
+      "name": "Authentification"
+    },
+    {
+      "name": "Utilisateurs"
+    },
+    {
+      "name": "Vélos"
+    },
+    {
+      "name": "Adresses"
+    },
+    {
+      "name": "Zones"
+    },
+    {
+      "name": "Forfaits"
+    },
+    {
+      "name": "Produits"
+    },
+    {
+      "name": "Créneaux"
+    },
+    {
+      "name": "Interventions"
+    },
+    {
+      "name": "Société"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "Système"
+        ],
+        "summary": "État de l'API",
+        "description": "Accès public.\n\nUtilisé par le déploiement pour vérifier que l'API répond.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "operationId": "signup",
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Créer un compte client",
+        "description": "Accès public.\n\nL'adresse doit être choisie parmi les suggestions de `/addresses/geocode` : elle est géocodée à nouveau et rattachée à sa zone. Limite : 20 requêtes par 15 minutes sur `/auth`.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "address": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "password",
+                  "name",
+                  "address"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Compte créé et connecté",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Se connecter",
+        "description": "Accès public.\n\nRenvoie 403 `TEMP_PASSWORD_EXPIRED` si le mot de passe provisoire a expiré, 403 si le compte est désactivé.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Connexion réussie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Se déconnecter",
+        "description": "Accès public.\n\nSans effet côté serveur : le client supprime son jeton.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Déconnexion confirmée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Utilisateur connecté",
+        "description": "Tout utilisateur connecté.\n\nAccessible même avec un mot de passe provisoire à remplacer.",
+        "responses": {
+          "200": {
+            "description": "Utilisateur courant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/auth/password": {
+      "put": {
+        "operationId": "changePassword",
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Changer de mot de passe",
+        "description": "Tout utilisateur connecté.\n\nRévoque les jetons émis avant le changement et renvoie un nouveau jeton. 403 `TEMP_PASSWORD_EXPIRED` si le mot de passe provisoire a expiré.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8
+                  }
+                },
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mot de passe changé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "operationId": "listUsers",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Lister les utilisateurs",
+        "description": "Rôle : administrateur.\n\nSans `limit`, renvoie tous les utilisateurs correspondants.",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "client",
+                "technician",
+                "admin"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Utilisateurs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/User"
+                      }
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "users",
+                    "hasMore"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/users/clients": {
+      "get": {
+        "operationId": "listClients",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Rechercher des clients",
+        "description": "Rôle : administrateur.\n\n`q` cherche dans le nom, l'e-mail et le téléphone ; `address` dans l'adresse, la ville et le code postal ; `zone_id` peut être répété.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive",
+                "deleted"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "address",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page de clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "clients": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClientSummary"
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "clients"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/users/clients/{id}": {
+      "get": {
+        "operationId": "getClientDetails",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Fiche d'un client",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client, adresses et vélos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client": {
+                      "$ref": "#/components/schemas/User"
+                    },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Address"
+                      }
+                    },
+                    "bikes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Bike"
+                      }
+                    }
+                  },
+                  "required": [
+                    "client",
+                    "addresses",
+                    "bikes"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/users/{id}/bikes": {
+      "get": {
+        "operationId": "listUserBikes",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Vélos d'un utilisateur",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vélos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bikes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Bike"
+                      }
+                    }
+                  },
+                  "required": [
+                    "bikes"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/users/technicians": {
+      "post": {
+        "operationId": "createTechnician",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Créer un compte technicien",
+        "description": "Rôle : administrateur.\n\nRéponse non mise en cache (`Cache-Control: no-store`) : elle contient le mot de passe provisoire.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "email",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Technicien créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryPassword"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/users/{id}/temporary-password": {
+      "post": {
+        "operationId": "regenerateTemporaryPassword",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Régénérer un mot de passe provisoire",
+        "description": "Rôle : administrateur.\n\nTechniciens actifs uniquement. Révoque les sessions en cours du technicien.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nouveau mot de passe provisoire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryPassword"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/users/account": {
+      "delete": {
+        "operationId": "deleteAccount",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Supprimer son compte (RGPD)",
+        "description": "Rôle : client.\n\nAnonymise le compte, annule les interventions à venir, supprime adresses et photos. Refusé (409) si une intervention est en cours.",
+        "responses": {
+          "200": {
+            "description": "Compte supprimé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/users/me": {
+      "put": {
+        "operationId": "updateProfile",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Modifier son profil",
+        "description": "Tout utilisateur connecté.\n\n`currentPassword` est obligatoire avec `newPassword`. Photo de profil facultative dans le champ `picture`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8
+                  },
+                  "picture": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Image JPEG, PNG ou WebP, 5 Mo maximum"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profil mis à jour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "put": {
+        "operationId": "updateUserByAdmin",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Modifier l'identité d'un utilisateur",
+        "description": "Rôle : administrateur.\n\nAu moins un champ. Clés inconnues refusées. Comptes supprimés non modifiables (409).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "phone": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Utilisateur modifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/users/{id}/deactivate": {
+      "patch": {
+        "operationId": "deactivateUser",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Désactiver un compte",
+        "description": "Rôle : administrateur.\n\nRefusé (409) sur son propre compte, sur un compte supprimé, ou tant que des interventions à venir ou en cours y sont liées. Le compte désactivé est déconnecté à sa requête suivante.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compte désactivé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/users/{id}/activate": {
+      "patch": {
+        "operationId": "activateUser",
+        "tags": [
+          "Utilisateurs"
+        ],
+        "summary": "Réactiver un compte",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compte réactivé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/bikes/me": {
+      "get": {
+        "operationId": "getMyBikes",
+        "tags": [
+          "Vélos"
+        ],
+        "summary": "Mes vélos",
+        "description": "Rôle : client.",
+        "responses": {
+          "200": {
+            "description": "Vélos du client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bikes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Bike"
+                      }
+                    }
+                  },
+                  "required": [
+                    "bikes"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/bikes": {
+      "post": {
+        "operationId": "createBike",
+        "tags": [
+          "Vélos"
+        ],
+        "summary": "Ajouter un vélo",
+        "description": "Rôle : client.\n\nPhoto facultative dans le champ `photo`. `is_electric` vaut `\"true\"` ou `\"false\"`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brand": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "year": {
+                    "type": "integer",
+                    "minimum": 1900,
+                    "description": "Jusqu'à l'année suivant l'année en cours"
+                  },
+                  "bike_type": {
+                    "type": "string",
+                    "enum": [
+                      "VTT",
+                      "VTC",
+                      "Route",
+                      "Ville",
+                      "Pliant",
+                      "BMX",
+                      "Enfant",
+                      "Cargo-Triporteur"
+                    ]
+                  },
+                  "is_electric": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "photo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Image JPEG, PNG ou WebP, 5 Mo maximum"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Vélo ajouté",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bike": {
+                      "$ref": "#/components/schemas/Bike"
+                    }
+                  },
+                  "required": [
+                    "bike"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/bikes/{id}": {
+      "put": {
+        "operationId": "updateBike",
+        "tags": [
+          "Vélos"
+        ],
+        "summary": "Modifier un vélo",
+        "description": "Rôle : client.\n\nLes champs absents gardent leur valeur. Une nouvelle photo remplace l'ancienne.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brand": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "year": {
+                    "type": "integer",
+                    "minimum": 1900,
+                    "description": "Jusqu'à l'année suivant l'année en cours"
+                  },
+                  "bike_type": {
+                    "type": "string",
+                    "enum": [
+                      "VTT",
+                      "VTC",
+                      "Route",
+                      "Ville",
+                      "Pliant",
+                      "BMX",
+                      "Enfant",
+                      "Cargo-Triporteur"
+                    ]
+                  },
+                  "is_electric": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "photo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Image JPEG, PNG ou WebP, 5 Mo maximum"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Vélo modifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bike": {
+                      "$ref": "#/components/schemas/Bike"
+                    }
+                  },
+                  "required": [
+                    "bike"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBike",
+        "tags": [
+          "Vélos"
+        ],
+        "summary": "Supprimer un vélo",
+        "description": "Rôle : client.\n\nRefusé (409) si le vélo est lié à une intervention.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vélo supprimé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/addresses/geocode": {
+      "get": {
+        "operationId": "geocode",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Suggestions d'adresses",
+        "description": "Accès public.\n\nInterroge la Base Adresse Nationale autour de Lyon et ne garde que le Rhône (codes postaux 69). Limite : 60 requêtes par 15 minutes.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GeocodeResult"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      }
+    },
+    "/addresses/zone": {
+      "get": {
+        "operationId": "getZoneForPoint",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Zone desservant un point",
+        "description": "Accès public.\n\nLimite : 60 requêtes par 15 minutes.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zone trouvée, ou null hors zone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zone_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "zone_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/addresses/me": {
+      "get": {
+        "operationId": "getMyAddresses",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Mes adresses",
+        "description": "Tout utilisateur connecté.\n\nAdresse par défaut en premier.",
+        "responses": {
+          "200": {
+            "description": "Adresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Address"
+                      }
+                    }
+                  },
+                  "required": [
+                    "addresses"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/addresses": {
+      "post": {
+        "operationId": "createAddress",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Ajouter une adresse",
+        "description": "Rôle : client.\n\n10 adresses maximum. Le libellé doit venir des suggestions de `/addresses/geocode`. Limite : 60 requêtes par 15 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Adresse ajoutée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "$ref": "#/components/schemas/Address"
+                    }
+                  },
+                  "required": [
+                    "address"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      }
+    },
+    "/addresses/{id}": {
+      "put": {
+        "operationId": "updateAddress",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Modifier une adresse",
+        "description": "Rôle : client.\n\nLimite : 60 requêtes par 15 minutes.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Adresse modifiée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "$ref": "#/components/schemas/Address"
+                    }
+                  },
+                  "required": [
+                    "address"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAddress",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Supprimer une adresse",
+        "description": "Rôle : client.\n\nRefusé (409) pour la dernière adresse. Si l'adresse par défaut est supprimée, la plus ancienne la remplace.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Adresse supprimée"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/addresses/{id}/default": {
+      "patch": {
+        "operationId": "setDefaultAddress",
+        "tags": [
+          "Adresses"
+        ],
+        "summary": "Choisir l'adresse par défaut",
+        "description": "Rôle : client.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nouvelle adresse par défaut",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "$ref": "#/components/schemas/Address"
+                    }
+                  },
+                  "required": [
+                    "address"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/zones": {
+      "get": {
+        "operationId": "getAllZones",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Lister les zones",
+        "description": "Rôle : administrateur.",
+        "responses": {
+          "200": {
+            "description": "Zones, actives et inactives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zones": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Zone"
+                      }
+                    }
+                  },
+                  "required": [
+                    "zones"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createZone",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Créer une zone",
+        "description": "Rôle : administrateur.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "latitude": {
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "type": "number"
+                  },
+                  "geojson": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "Feature"
+                      },
+                      "geometry": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "Polygon"
+                          },
+                          "coordinates": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 2,
+                                "maxItems": 2
+                              }
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "coordinates"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "geometry"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "name",
+                  "geojson"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Zone créée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zone": {
+                      "$ref": "#/components/schemas/Zone"
+                    }
+                  },
+                  "required": [
+                    "zone"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/zones/{id}": {
+      "get": {
+        "operationId": "getZoneById",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Détail d'une zone",
+        "description": "Tout utilisateur connecté.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zone": {
+                      "$ref": "#/components/schemas/Zone"
+                    }
+                  },
+                  "required": [
+                    "zone"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateZone",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Modifier une zone",
+        "description": "Rôle : administrateur.\n\nLes interventions déjà réservées gardent leur zone d'origine.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "latitude": {
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "type": "number"
+                  },
+                  "geojson": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "Feature"
+                      },
+                      "geometry": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "Polygon"
+                          },
+                          "coordinates": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 2,
+                                "maxItems": 2
+                              }
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "coordinates"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "geometry"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "name",
+                  "geojson"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Zone modifiée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zone": {
+                      "$ref": "#/components/schemas/Zone"
+                    }
+                  },
+                  "required": [
+                    "zone"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "desactivateZone",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Désactiver une zone",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zone désactivée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/zones/{id}/activate": {
+      "patch": {
+        "operationId": "activateZone",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Réactiver une zone",
+        "description": "Rôle : administrateur.\n\nRattache à la zone les adresses sans zone situées dans son polygone.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zone réactivée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "attached_addresses": {
+                      "type": "integer",
+                      "description": "Nombre d'adresses rattachées"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "attached_addresses"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/zones/{id}/permanent": {
+      "delete": {
+        "operationId": "deleteZone",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Supprimer définitivement une zone",
+        "description": "Rôle : administrateur.\n\nRefusé (409) si des adresses ou des interventions y sont rattachées.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zone supprimée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/zones/{id}/technicians": {
+      "get": {
+        "operationId": "getZoneTechnicians",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Techniciens d'une zone",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Techniciens positionnés",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "technicians": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ZoneTechnician"
+                      }
+                    }
+                  },
+                  "required": [
+                    "technicians"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "operationId": "assignTechnician",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Positionner un technicien",
+        "description": "Rôle : administrateur.\n\nSans effet si le technicien est déjà positionné. Lance la génération de ses créneaux en arrière-plan.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "userId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Technicien positionné",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/zones/{id}/technicians/{user_id}": {
+      "delete": {
+        "operationId": "unassignTechnician",
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Retirer un technicien d'une zone",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Technicien retiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/fees": {
+      "get": {
+        "operationId": "getAllActiveFees",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Forfaits proposés",
+        "description": "Accès public.\n\nForfaits actifs, du moins cher au plus cher. Tableau renvoyé directement, sans enveloppe.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Forfaits actifs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Fee"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createFee",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Créer un forfait",
+        "description": "Rôle : administrateur.\n\nRelance la génération des créneaux en arrière-plan : le forfait est réservable sans attendre la tâche planifiée de 3 h.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name_fee": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "price_fee": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9999.99
+                  },
+                  "duration": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 480
+                  },
+                  "description_forfait": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "optional_title": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "optional_price": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9999.99
+                  },
+                  "optional_desc": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "name_fee",
+                  "price_fee",
+                  "duration"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Forfait créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fee": {
+                      "$ref": "#/components/schemas/Fee"
+                    }
+                  },
+                  "required": [
+                    "fee"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/fees/admin": {
+      "get": {
+        "operationId": "getAllFees",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Tous les forfaits",
+        "description": "Rôle : administrateur.",
+        "responses": {
+          "200": {
+            "description": "Forfaits actifs et inactifs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fees": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Fee"
+                      }
+                    }
+                  },
+                  "required": [
+                    "fees"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/fees/{id}": {
+      "put": {
+        "operationId": "updateFee",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Modifier un forfait",
+        "description": "Rôle : administrateur.\n\nLes interventions déjà réservées gardent leur prix. Relance la génération des créneaux en arrière-plan.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name_fee": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "price_fee": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9999.99
+                  },
+                  "duration": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 480
+                  },
+                  "description_forfait": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "optional_title": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "optional_price": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9999.99
+                  },
+                  "optional_desc": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "name_fee",
+                  "price_fee",
+                  "duration"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Forfait modifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fee": {
+                      "$ref": "#/components/schemas/Fee"
+                    }
+                  },
+                  "required": [
+                    "fee"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "desactivateFee",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Désactiver un forfait",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forfait désactivé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/fees/{id}/activate": {
+      "patch": {
+        "operationId": "activateFee",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Réactiver un forfait",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forfait réactivé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/fees/{id}/permanent": {
+      "delete": {
+        "operationId": "deleteFee",
+        "tags": [
+          "Forfaits"
+        ],
+        "summary": "Supprimer définitivement un forfait",
+        "description": "Rôle : administrateur.\n\nRefusé (409) si une intervention l'utilise ; supprime aussi ses créneaux.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forfait supprimé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "operationId": "getAllActiveProducts",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Produits et services additionnels",
+        "description": "Accès public.\n\nProduits actifs, triés par catégorie puis nom. Tableau renvoyé directement, sans enveloppe.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Produits actifs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createProduct",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Créer un produit",
+        "description": "Rôle : administrateur.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "produit",
+                      "service"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "price": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9999.99
+                  }
+                },
+                "required": [
+                  "name",
+                  "category",
+                  "price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Produit créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product": {
+                      "$ref": "#/components/schemas/Product"
+                    }
+                  },
+                  "required": [
+                    "product"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/products/admin": {
+      "get": {
+        "operationId": "getAllProducts",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Tous les produits",
+        "description": "Rôle : administrateur.",
+        "responses": {
+          "200": {
+            "description": "Produits actifs et inactifs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "products": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Product"
+                      }
+                    }
+                  },
+                  "required": [
+                    "products"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/products/{id}": {
+      "put": {
+        "operationId": "updateProduct",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Modifier un produit",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "produit",
+                      "service"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "price": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9999.99
+                  }
+                },
+                "required": [
+                  "name",
+                  "category",
+                  "price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Produit modifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product": {
+                      "$ref": "#/components/schemas/Product"
+                    }
+                  },
+                  "required": [
+                    "product"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "desactivateProduct",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Désactiver un produit",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Produit désactivé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/products/{id}/activate": {
+      "patch": {
+        "operationId": "activateProduct",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Réactiver un produit",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Produit réactivé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/products/{id}/permanent": {
+      "delete": {
+        "operationId": "deleteProduct",
+        "tags": [
+          "Produits"
+        ],
+        "summary": "Supprimer définitivement un produit",
+        "description": "Rôle : administrateur.\n\nRefusé (409) si une intervention l'utilise.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Produit supprimé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/slots": {
+      "get": {
+        "operationId": "getSlots",
+        "tags": [
+          "Créneaux"
+        ],
+        "summary": "Créneaux d'un jour",
+        "description": "Tout utilisateur connecté.\n\nUn créneau par horaire, pris parmi les techniciens actifs positionnés sur la zone (le moins chargé du jour en priorité).",
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "fee_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Créneaux",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slots": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AvailableSlot"
+                      }
+                    }
+                  },
+                  "required": [
+                    "slots"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSlot",
+        "tags": [
+          "Créneaux"
+        ],
+        "summary": "Créer un créneau à la main",
+        "description": "Rôle : administrateur.\n\nLe technicien doit être actif et positionné sur une zone active ; le créneau ne doit pas en chevaucher un autre.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "start_at": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}:\\d{2}$"
+                  },
+                  "ended_at": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}:\\d{2}$"
+                  },
+                  "fee_id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "technician_id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "day",
+                  "start_at",
+                  "ended_at",
+                  "fee_id",
+                  "technician_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Créneau créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slot": {
+                      "$ref": "#/components/schemas/Slot"
+                    }
+                  },
+                  "required": [
+                    "slot"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/slots/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "tags": [
+          "Créneaux"
+        ],
+        "summary": "Réglages de réservation",
+        "description": "Tout utilisateur connecté.",
+        "responses": {
+          "200": {
+            "description": "Horizon de réservation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "horizon_days": {
+                      "type": "integer",
+                      "description": "Nombre de jours réservables à l'avance"
+                    }
+                  },
+                  "required": [
+                    "horizon_days"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/slots/{id}": {
+      "delete": {
+        "operationId": "deleteSlot",
+        "tags": [
+          "Créneaux"
+        ],
+        "summary": "Supprimer un créneau",
+        "description": "Rôle : administrateur.\n\nRefusé (409) si une intervention y est liée.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Créneau supprimé"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/interventions": {
+      "post": {
+        "operationId": "createIntervention",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Réserver une intervention",
+        "description": "Rôle : client.\n\nLe créneau doit être libre et à plus de 2 heures, proposé dans la zone de l'adresse. 409 `FEE_INACTIVE` si le forfait n'est plus proposé ; 409 aussi si le créneau vient d'être pris.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bike_id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "slot_id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "address_id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "product_ids": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                },
+                "required": [
+                  "bike_id",
+                  "slot_id",
+                  "address_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Intervention réservée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervention": {
+                      "$ref": "#/components/schemas/Intervention"
+                    }
+                  },
+                  "required": [
+                    "intervention"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getAllInterventions",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Toutes les interventions",
+        "description": "Rôle : administrateur.",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "start_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}:\\d{2}(:\\d{2})?$"
+            }
+          },
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "bike_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "fee_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page d'interventions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterventionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/interventions/{id}/photos": {
+      "post": {
+        "operationId": "addPhotos",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Ajouter des photos",
+        "description": "Rôles : client, technicien.\n\n6 photos maximum par envoi, champ `photos`. Client : intervention à venir ou en cours ; technicien : en cours. Les fichiers sont supprimés si la requête échoue.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary",
+                      "description": "Image JPEG, PNG ou WebP, 5 Mo maximum"
+                    },
+                    "maxItems": 6
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Photos enregistrées",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InterventionPhoto"
+                      }
+                    }
+                  },
+                  "required": [
+                    "photos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/interventions/me": {
+      "get": {
+        "operationId": "getMyInterventions",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Mes interventions",
+        "description": "Rôle : client.",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page d'interventions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterventionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/interventions/today": {
+      "get": {
+        "operationId": "getTodayForTechnician",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Tournée du jour",
+        "description": "Rôle : technicien.\n\nInterventions non annulées du jour, par heure de début.",
+        "responses": {
+          "200": {
+            "description": "Interventions du jour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "interventions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InterventionSummary"
+                      }
+                    }
+                  },
+                  "required": [
+                    "interventions"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/interventions/history": {
+      "get": {
+        "operationId": "getHistoryForTechnician",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Historique du technicien",
+        "description": "Rôle : technicien.\n\nInterventions des jours passés.",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page d'interventions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterventionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/interventions/planning": {
+      "get": {
+        "operationId": "getPlanning",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Planning",
+        "description": "Rôle : administrateur.\n\nInterventions non annulées de `start` inclus à `end` exclu ; `end` doit suivre `start`, 42 jours maximum.",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "technician_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interventions de la période",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "interventions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanningEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "interventions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/interventions/{id}": {
+      "get": {
+        "operationId": "getInterventionDetail",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Détail d'une intervention",
+        "description": "Rôles : technicien, client, administrateur.\n\nClient et technicien : leurs interventions uniquement (404 sinon).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intervention, produits et photos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervention": {
+                      "$ref": "#/components/schemas/InterventionDetail"
+                    }
+                  },
+                  "required": [
+                    "intervention"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/interventions/{id}/start": {
+      "patch": {
+        "operationId": "startIntervention",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Démarrer une intervention",
+        "description": "Rôle : technicien.\n\nPasse de « prochainement » à « en cours ».",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intervention démarrée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervention": {
+                      "$ref": "#/components/schemas/Intervention"
+                    }
+                  },
+                  "required": [
+                    "intervention"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/interventions/{id}/complete": {
+      "patch": {
+        "operationId": "completeIntervention",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Terminer une intervention",
+        "description": "Rôle : technicien.\n\nPasse de « en cours » à « terminée » avec le prix final.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "total_price": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "is_paid": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "total_price",
+                  "is_paid"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Intervention terminée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervention": {
+                      "$ref": "#/components/schemas/Intervention"
+                    }
+                  },
+                  "required": [
+                    "intervention"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/interventions/{id}/reassign": {
+      "patch": {
+        "operationId": "reassignIntervention",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Réassigner une intervention",
+        "description": "Rôle : administrateur.\n\nLe nouveau créneau doit être libre, du même forfait, et son technicien positionné sur la zone du rendez-vous.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slot_id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "slot_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Intervention réassignée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervention": {
+                      "$ref": "#/components/schemas/Intervention"
+                    }
+                  },
+                  "required": [
+                    "intervention"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/interventions/{id}/cancel": {
+      "patch": {
+        "operationId": "cancelIntervention",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Annuler une intervention",
+        "description": "Rôles : client, technicien, administrateur.\n\nClient : intervention à venir. Technicien et administrateur : à venir ou en cours ; un message est alors envoyé dans le chat de l'intervention.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intervention annulée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "intervention": {
+                      "$ref": "#/components/schemas/Intervention"
+                    }
+                  },
+                  "required": [
+                    "intervention"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/company": {
+      "get": {
+        "operationId": "getCompany",
+        "tags": [
+          "Société"
+        ],
+        "summary": "Informations légales",
+        "description": "Accès public.\n\nMentions légales affichées dans le pied de page. Mise en cache 5 minutes.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Société",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "company": {
+                      "$ref": "#/components/schemas/Company"
+                    }
+                  },
+                  "required": [
+                    "company"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCompany",
+        "tags": [
+          "Société"
+        ],
+        "summary": "Modifier les informations légales",
+        "description": "Rôle : administrateur.\n\nTous les champs sont obligatoires. Clés inconnues refusées.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "legal_form": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  },
+                  "share_capital": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "rcs_city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "siret": {
+                    "type": "string"
+                  },
+                  "address_line": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "postal_code": {
+                    "type": "string",
+                    "pattern": "^\\d{5}$"
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "publication_director": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "host_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "host_address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "name",
+                  "legal_form",
+                  "share_capital",
+                  "rcs_city",
+                  "siret",
+                  "address_line",
+                  "postal_code",
+                  "city",
+                  "email",
+                  "publication_director",
+                  "host_name",
+                  "host_address"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Société modifiée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "company": {
+                      "$ref": "#/components/schemas/Company"
+                    }
+                  },
+                  "required": [
+                    "company"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "PASSWORD_CHANGE_REQUIRED",
+              "TEMP_PASSWORD_EXPIRED",
+              "FEE_INACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ValidationError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "formErrors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fieldErrors": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "required": [
+              "formErrors",
+              "fieldErrors"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "Money": {
+        "type": "string",
+        "pattern": "^\\d+\\.\\d{2}$",
+        "description": "Montant en euros renvoyé sous forme de texte",
+        "examples": [
+          "35.00"
+        ]
+      },
+      "Day": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Jour du créneau, à minuit UTC",
+        "examples": [
+          "2026-12-08T00:00:00.000Z"
+        ]
+      },
+      "Time": {
+        "type": "string",
+        "pattern": "^\\d{2}:\\d{2}:\\d{2}$",
+        "examples": [
+          "09:00:00"
+        ]
+      },
+      "InterventionState": {
+        "type": "string",
+        "enum": [
+          "prochainement",
+          "en cours",
+          "terminée",
+          "annulée"
+        ]
+      },
+      "BikeType": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "VTT",
+          "VTC",
+          "Route",
+          "Ville",
+          "Pliant",
+          "BMX",
+          "Enfant",
+          "Cargo-Triporteur",
+          null
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "client",
+              "technician",
+              "admin"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "picture": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chemin public, ex. /uploads/1700000000000-123.jpg"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "must_change_password": {
+            "type": "boolean"
+          },
+          "is_deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "name",
+          "role",
+          "phone",
+          "picture",
+          "is_active",
+          "must_change_password",
+          "is_deleted"
+        ]
+      },
+      "TechnicianAccount": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "technician"
+            ]
+          },
+          "picture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "must_change_password": {
+            "type": "boolean"
+          },
+          "temp_password_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "name",
+          "phone",
+          "role",
+          "picture",
+          "is_active",
+          "must_change_password",
+          "temp_password_expires_at"
+        ]
+      },
+      "TemporaryPassword": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/TechnicianAccount"
+          },
+          "temporaryPassword": {
+            "type": "string",
+            "description": "Mot de passe provisoire de 12 caractères, valable 72 heures, affiché une seule fois"
+          }
+        },
+        "required": [
+          "user",
+          "temporaryPassword"
+        ]
+      },
+      "AuthResult": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "JWT valable 7 jours"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "token",
+          "user"
+        ]
+      },
+      "ClientSummary": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "is_deleted": {
+            "type": "boolean"
+          },
+          "address_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zone_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bike_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "name",
+          "phone",
+          "is_active",
+          "is_deleted",
+          "address_name",
+          "zone_name",
+          "bike_count"
+        ]
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "address_id": {
+            "type": "integer"
+          },
+          "address_name": {
+            "type": "string"
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "zone_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null si l'adresse est hors des zones desservies"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "zone_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Présent dans les listes uniquement"
+          },
+          "zone_active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Présent dans les listes uniquement"
+          }
+        },
+        "required": [
+          "address_id",
+          "address_name",
+          "city",
+          "postal_code",
+          "longitude",
+          "latitude",
+          "is_default",
+          "zone_id",
+          "user_id"
+        ]
+      },
+      "GeocodeResult": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "postcode": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "latitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "city",
+          "postcode",
+          "longitude",
+          "latitude"
+        ]
+      },
+      "Bike": {
+        "type": "object",
+        "properties": {
+          "bike_id": {
+            "type": "integer"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bike_type": {
+            "$ref": "#/components/schemas/BikeType"
+          },
+          "is_electric": {
+            "type": "boolean"
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bike_id",
+          "brand",
+          "model",
+          "year",
+          "bike_type",
+          "is_electric",
+          "photo",
+          "user_id"
+        ]
+      },
+      "Zone": {
+        "type": "object",
+        "properties": {
+          "zone_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "geojson": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Feature GeoJSON de type Polygon"
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "zone_id",
+          "name",
+          "color",
+          "latitude",
+          "longitude",
+          "geojson",
+          "is_active"
+        ]
+      },
+      "ZoneTechnician": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "email"
+        ]
+      },
+      "Fee": {
+        "type": "object",
+        "properties": {
+          "fee_id": {
+            "type": "integer"
+          },
+          "name_fee": {
+            "type": "string"
+          },
+          "price_fee": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "description_forfait": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "description": "Durée en minutes"
+          },
+          "optional_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "optional_price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optional_desc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fee_id",
+          "name_fee",
+          "price_fee",
+          "description_forfait",
+          "duration",
+          "optional_title",
+          "optional_price",
+          "optional_desc",
+          "is_active"
+        ]
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "product_id",
+          "name",
+          "category",
+          "description",
+          "price",
+          "image",
+          "is_active"
+        ]
+      },
+      "AvailableSlot": {
+        "type": "object",
+        "properties": {
+          "slot_id": {
+            "type": "integer"
+          },
+          "start_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "ended_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "false si déjà réservé ou à moins de 2 heures"
+          }
+        },
+        "required": [
+          "slot_id",
+          "start_at",
+          "ended_at",
+          "available"
+        ]
+      },
+      "Slot": {
+        "type": "object",
+        "properties": {
+          "slot_id": {
+            "type": "integer"
+          },
+          "day": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "start_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "ended_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "fee_id": {
+            "type": "integer"
+          },
+          "technician_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slot_id",
+          "day",
+          "start_at",
+          "ended_at",
+          "fee_id",
+          "technician_id"
+        ]
+      },
+      "Intervention": {
+        "type": "object",
+        "properties": {
+          "intervention_id": {
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InterventionState"
+          },
+          "total_price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "is_paid": {
+            "type": "boolean"
+          },
+          "bike_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "slot_id": {
+            "type": "integer"
+          },
+          "technician_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": "integer"
+          },
+          "address_id": {
+            "type": "integer"
+          },
+          "zone_id": {
+            "type": "integer",
+            "description": "Renvoyé à la création uniquement"
+          }
+        },
+        "required": [
+          "intervention_id",
+          "state",
+          "total_price",
+          "is_paid",
+          "bike_id",
+          "slot_id",
+          "technician_id",
+          "client_id",
+          "address_id"
+        ]
+      },
+      "InterventionSummary": {
+        "type": "object",
+        "properties": {
+          "intervention_id": {
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InterventionState"
+          },
+          "total_price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "is_paid": {
+            "type": "boolean"
+          },
+          "day": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "start_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "ended_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "name_fee": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "zone_id": {
+            "type": "integer"
+          },
+          "zone_name": {
+            "type": "string"
+          },
+          "address_name": {
+            "type": "string"
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bike_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bike_brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bike_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bike_type": {
+            "$ref": "#/components/schemas/BikeType"
+          },
+          "fee_id": {
+            "type": "integer"
+          },
+          "zone_color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geojson": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": "integer"
+          },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "technician_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "technician_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "intervention_id",
+          "state",
+          "total_price",
+          "is_paid",
+          "day",
+          "start_at",
+          "ended_at",
+          "name_fee",
+          "duration",
+          "zone_id",
+          "zone_name",
+          "address_name",
+          "city"
+        ],
+        "description": "Ligne de liste. Client : zone_color, geojson, latitude, longitude, technician_name. Technicien (jour) : zone_color, geojson, latitude, longitude. Technicien (historique) : client_id, client_name. Admin : bike_id, fee_id, client_id, client_name, technician_id, technician_name."
+      },
+      "InterventionPage": {
+        "type": "object",
+        "properties": {
+          "interventions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterventionSummary"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "interventions",
+          "hasMore"
+        ]
+      },
+      "InterventionPhoto": {
+        "type": "object",
+        "properties": {
+          "photo_id": {
+            "type": "integer"
+          },
+          "intervention_id": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "photo_id",
+          "url",
+          "created_at"
+        ]
+      },
+      "InterventionDetail": {
+        "type": "object",
+        "properties": {
+          "intervention_id": {
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InterventionState"
+          },
+          "total_price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "is_paid": {
+            "type": "boolean"
+          },
+          "bike_brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bike_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bike_type": {
+            "$ref": "#/components/schemas/BikeType"
+          },
+          "bike_year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "is_electric": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fee_id": {
+            "type": "integer"
+          },
+          "name_fee": {
+            "type": "string"
+          },
+          "price_fee": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Prix du forfait au moment de la réservation"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "day": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "start_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "ended_at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "zone_id": {
+            "type": "integer"
+          },
+          "zone_name": {
+            "type": "string"
+          },
+          "address_name": {
+            "type": "string"
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_email": {
+            "type": "string"
+          },
+          "technician_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "technician_phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "technician_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product_id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "price": {
+                  "$ref": "#/components/schemas/Money"
+                },
+                "quantity": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "product_id",
+                "name",
+                "category",
+                "price",
+                "quantity"
+              ]
+            }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterventionPhoto"
+            }
+          }
+        },
+        "required": [
+          "intervention_id",
+          "state",
+          "total_price",
+          "is_paid",
+          "bike_brand",
+          "bike_model",
+          "bike_type",
+          "bike_year",
+          "is_electric",
+          "fee_id",
+          "name_fee",
+          "price_fee",
+          "duration",
+          "day",
+          "start_at",
+          "ended_at",
+          "zone_id",
+          "zone_name",
+          "address_name",
+          "city",
+          "postal_code",
+          "latitude",
+          "longitude",
+          "client_name",
+          "client_phone",
+          "client_email",
+          "technician_name",
+          "technician_phone",
+          "technician_email",
+          "products",
+          "photos"
+        ]
+      },
+      "PlanningEntry": {
+        "type": "object",
+        "properties": {
+          "intervention_id": {
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InterventionState"
+          },
+          "start": {
+            "type": "string",
+            "description": "Date et heure locales (Europe/Paris), sans fuseau",
+            "examples": [
+              "2026-12-08T09:00:00"
+            ]
+          },
+          "end": {
+            "type": "string",
+            "examples": [
+              "2026-12-08T09:45:00"
+            ]
+          },
+          "name_fee": {
+            "type": "string"
+          },
+          "zone_id": {
+            "type": "integer"
+          },
+          "zone_name": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "technician_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "technician_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "intervention_id",
+          "state",
+          "start",
+          "end",
+          "name_fee",
+          "zone_id",
+          "zone_name",
+          "client_name",
+          "technician_id",
+          "technician_name",
+          "city"
+        ]
+      },
+      "Company": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "legal_form": {
+            "type": "string"
+          },
+          "share_capital": {
+            "type": "integer"
+          },
+          "rcs_city": {
+            "type": "string"
+          },
+          "siret": {
+            "type": "string"
+          },
+          "address_line": {
+            "type": "string"
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "publication_director": {
+            "type": "string"
+          },
+          "host_name": {
+            "type": "string"
+          },
+          "host_address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "legal_form",
+          "share_capital",
+          "rcs_city",
+          "siret",
+          "address_line",
+          "postal_code",
+          "city",
+          "email",
+          "publication_director",
+          "host_name",
+          "host_address"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Requête invalide : identifiant, paramètres ou corps refusés",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                {
+                  "$ref": "#/components/schemas/Error"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Jeton absent, invalide, expiré ou révoqué, ou compte désactivé",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Rôle non autorisé, ou mot de passe provisoire à remplacer (code PASSWORD_CHANGE_REQUIRED)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Ressource introuvable ou n'appartenant pas à l'utilisateur",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflit avec l'état actuel des données",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Fichier de plus de 5 Mo",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnprocessableEntity": {
+        "description": "Adresse introuvable dans la Base Adresse Nationale",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Trop de requêtes : limite atteinte pour cette adresse IP"
+      },
+      "BadGateway": {
+        "description": "Service de géocodage (Base Adresse Nationale) indisponible",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

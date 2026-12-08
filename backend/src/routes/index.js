@@ -12,15 +12,25 @@ import companyRoutes from './company.js';
 
 const router = Router();
 
-router.use('/auth', authRoutes);
-router.use('/users', userRoutes);
-router.use('/bikes', bikeRoutes);
-router.use('/addresses', addressRoutes);
-router.use('/zones', zoneRoutes);
-router.use('/fees', feeRoutes);
-router.use('/slots', slotRoutes);
-router.use('/interventions', interventionRoutes);
-router.use('/products', productRoutes);
-router.use('/company', companyRoutes);
+export const mounts = [
+    ['/auth', authRoutes],
+    ['/users', userRoutes],
+    ['/bikes', bikeRoutes],
+    ['/addresses', addressRoutes],
+    ['/zones', zoneRoutes],
+    ['/fees', feeRoutes],
+    ['/slots', slotRoutes],
+    ['/interventions', interventionRoutes],
+    ['/products', productRoutes],
+    ['/company', companyRoutes],
+];
+
+router.get('/health', function health(_req, res) {
+    res.json({ status: 'ok' });
+});
+
+for (const [path, routes] of mounts) {
+    router.use(path, routes);
+}
 
 export default router;

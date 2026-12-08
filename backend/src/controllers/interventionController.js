@@ -1,6 +1,5 @@
 import * as interventionService from '../services/interventionService.js';
-import { z } from 'zod';
-import { createInterventionSchema, completeInterventionSchema, technicianHistoryQuerySchema, adminInterventionsQuerySchema, reassignInterventionSchema, planningQuerySchema } from '../utils/schemas.js';
+import { createInterventionSchema, completeInterventionSchema, myInterventionsQuerySchema, technicianHistoryQuerySchema, adminInterventionsQuerySchema, reassignInterventionSchema, planningQuerySchema } from '../utils/schemas.js';
 import { sendValidationError } from '../utils/validation.js';
 
 export async function createIntervention(req, res, next) {
@@ -33,12 +32,6 @@ export async function cancelIntervention(req, res, next) {
         next(err);
     }
 }
-
-const myInterventionsQuerySchema = z.object({
-    sort: z.enum(['asc', 'desc']).default('desc'),
-    limit: z.coerce.number().int().positive().max(50).default(6),
-    offset: z.coerce.number().int().nonnegative().default(0),
-});
 
 export async function getMyInterventions(req, res, next) {
     const parsed = myInterventionsQuerySchema.safeParse(req.query);

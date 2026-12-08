@@ -67,8 +67,10 @@ API: http://localhost:3000
 app/
 ├── backend/
 │   ├── migrations/          # node-pg-migrate - ESM format
+│   ├── openapi.json         # generated API documentation (npm run openapi)
 │   ├── src/
 │   │   ├── controllers/
+│   │   ├── docs/            # openapi.js - builds the OpenAPI document
 │   │   ├── middlewares/     # authenticate.js, authorize.js, upload.js
 │   │   ├── repositories/
 │   │   ├── routes/
@@ -102,36 +104,14 @@ app/
 
 ---
 
-## API routes
+## API documentation
 
-| Method | Route | Auth | Role | Description |
-|--------|-------|------|------|-------------|
-| POST | `/api/v1/auth/signup` | - | - | Create client account |
-| POST | `/api/v1/auth/login` | - | - | Login - returns JWT |
-| POST | `/api/v1/auth/logout` | - | - | Logout (stateless) |
-| GET | `/api/v1/auth/me` | ✅ | any | Get current authenticated user |
-| GET | `/api/v1/users` | ✅ | admin | List all users |
-| POST | `/api/v1/users/technicians` | ✅ | admin | Create technician account |
-| PUT | `/api/v1/users/me` | ✅ | any | Update own profile (picture upload) |
-| DELETE | `/api/v1/users/account` | ✅ | any | GDPR account deletion (anonymization) |
-| GET | `/api/v1/bikes/me` | ✅ | any | List own bikes |
-| POST | `/api/v1/bikes` | ✅ | any | Create bike (photo upload) |
-| PUT | `/api/v1/bikes/:id` | ✅ | any | Update bike (photo upload) |
-| DELETE | `/api/v1/bikes/:id` | ✅ | any | Delete bike |
-| GET | `/api/v1/addresses/geocode` | - | - | Geocode an address via BAN |
-| GET | `/api/v1/addresses/zone` | - | - | Resolve zone for a lat/lng point |
-| GET | `/api/v1/addresses/me` | ✅ | any | List own addresses |
-| GET | `/api/v1/zones` | ✅ | admin | List all zones |
-| POST | `/api/v1/zones` | ✅ | admin | Create zone |
-| PUT | `/api/v1/zones/:id` | ✅ | admin | Update zone geometry/info |
-| DELETE | `/api/v1/zones/:id` | ✅ | admin | Deactivate zone |
-| GET | `/api/v1/zones/:id/technicians` | ✅ | admin | List technicians assigned to zone |
-| POST | `/api/v1/zones/:id/technicians` | ✅ | admin | Assign technician to zone |
-| DELETE | `/api/v1/zones/:id/technicians/:user_id` | ✅ | admin | Unassign technician from zone |
-| GET | `/api/v1/fees` | - | - | List active service packages |
-| GET | `/api/v1/products` | - | - | List active additional products |
+The full API reference is the OpenAPI 3.1 file [`backend/openapi.json`](backend/openapi.json): routes, roles, request bodies, query parameters, responses, error codes and the Socket.io chat events.
 
-> `slots` and `interventions` routers exist but are not yet implemented (empty routers, work in progress).
+- View it: open the file in [Swagger Editor](https://editor.swagger.io) or with an OpenAPI extension in VS Code.
+- Regenerate it after changing a route or a zod schema: `cd backend; npm run openapi`.
+- Request bodies and query parameters are generated from the zod schemas in `backend/src/utils/schemas.js`; responses are described in `backend/src/docs/openapi.js`.
+- `npm test` fails if a route is missing from the documentation or if `openapi.json` is out of date.
 
 ---
 

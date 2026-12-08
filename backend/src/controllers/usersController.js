@@ -1,6 +1,5 @@
-import {z} from 'zod';
 import * as userService from '../services/userService.js';
-import { technicianCreateSchema, userUpdateSchema, adminUserUpdateSchema, clientListQuerySchema } from '../utils/schemas.js';
+import { technicianCreateSchema, userUpdateSchema, adminUserUpdateSchema, clientListQuerySchema, userListQuerySchema } from '../utils/schemas.js';
 import { sendValidationError } from '../utils/validation.js';
 
 export async function createTechnician(req, res, next) {
@@ -50,12 +49,6 @@ export async function updateProfile(req, res, next) {
     }
 }
 
-const userListQuerySchema = z.object({
-    role: z.enum(['client', 'technician', 'admin']).optional(),
-    q: z.string().trim().max(100).optional().transform(v => v || undefined),
-    limit: z.coerce.number().int().positive().max(50).optional(),
-    offset: z.coerce.number().int().min(0).default(0),
-});
 export async function listUsers(req, res, next) {
     const parsed = userListQuerySchema.safeParse(req.query);
     if (!parsed.success) {
