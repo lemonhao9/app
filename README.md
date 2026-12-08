@@ -135,6 +135,23 @@ docker-compose logs -f api
 
 ---
 
+## End-to-end tests
+
+Playwright runs the smoke tests (mocked API, 3 browsers) and the full-stack scenarios (real API and database, Chrome): sign-up and booking, technician start and completion, admin reassignment, deactivation and logout.
+
+```powershell
+docker compose -f docker-compose.e2e.yml up -d --wait
+cd frontend
+npm run build
+npm run test:e2e
+```
+
+- The test database runs in its own container (port 55432, in memory) and is reset before each run by `npm run seed:e2e`, which refuses any database whose name does not end with `_e2e`.
+- Playwright starts a fake address service (port 3101), the API (port 3100) and `npm run preview` (port 4173); these ports must be free.
+- Stop the database afterwards: `docker compose -f docker-compose.e2e.yml down`.
+
+---
+
 ## Testing routes (PowerShell)
 
 ```powershell

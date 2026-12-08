@@ -92,8 +92,8 @@ export function InterventionDetail() {
         apiFetch(`/api/v1/interventions/${id}/start`, {
             method: 'PATCH',
         })
-            .then(res => { if (!res.ok) throw new Error(); return res.json(); })
-            .then(data => setIntervention(data.intervention))
+            .then(res => { if (!res.ok) throw new Error(); })
+            .then(() => loadIntervention())
             .catch(() => setActionError("Impossible de démarrer l'intervention."))
             .finally(() => setActionLoading(false));
     }
@@ -107,8 +107,8 @@ export function InterventionDetail() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ total_price: Number(price), is_paid: isPaid }),
         })
-            .then(res => { if (!res.ok) throw new Error(); return res.json(); })
-            .then(data => setIntervention(data.intervention))
+            .then(res => { if (!res.ok) throw new Error(); })
+            .then(() => loadIntervention())
             .catch(() => setActionError("Impossible de clôturer l'intervention."))
             .finally(() => setActionLoading(false));
     }
@@ -137,8 +137,8 @@ export function InterventionDetail() {
         apiFetch(`/api/v1/interventions/${id}/cancel`, {
             method: 'PATCH',
         })
-            .then(res => { if (!res.ok) throw new Error(); return res.json(); })
-            .then(data => setIntervention(data.intervention))
+            .then(res => { if (!res.ok) throw new Error(); })
+            .then(() => loadIntervention())
             .catch(() => setActionError("Impossible d'annuler l'intervention."))
             .finally(() => setActionLoading(false));
     }

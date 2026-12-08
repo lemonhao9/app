@@ -15,7 +15,8 @@
     "create-admin": "node src/scripts/createAdmin.js",
     "import-zones": "node src/scripts/importZones.js",
     "generate-slots": "node src/scripts/generateSlots.js",
-    "openapi": "node src/scripts/generateOpenApi.js"
+    "openapi": "node src/scripts/generateOpenApi.js",
+    "seed:e2e": "node src/scripts/seedE2e.js"
   },
   "dependencies": {
     "@turf/boolean-point-in-polygon": "^6.5.0",

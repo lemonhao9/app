@@ -3,6 +3,7 @@ import * as zoneService from './zoneService.js';
 import { getClient } from '../utils/db.js';
 
 const MAX_ADDRESSES_PER_USER = 10;
+const BAN_API_URL = process.env.BAN_API_URL ?? 'https://api-adresse.data.gouv.fr';
 
 export async function getMyAddresses(userId) {
     return await addressRepository.findByUserId(userId);
@@ -10,7 +11,7 @@ export async function getMyAddresses(userId) {
 
 export async function geocode(q) {
     const enriched = q.toLowerCase().includes('lyon') ? q : `${q} Lyon`;
-    const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(enriched)}&limit=15&lon=4.8357&lat=45.7640`;
+    const url = `${BAN_API_URL}/search/?q=${encodeURIComponent(enriched)}&limit=15&lon=4.8357&lat=45.7640`;
     const response = await fetch(url);
     if (!response.ok) {
         const err = new Error('Erreur: BAN API request failed');
@@ -28,7 +29,7 @@ export async function geocode(q) {
 }
 
 export async function geocodeExact(label) {
-    const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(label)}&limit=5`;
+    const url = `${BAN_API_URL}/search/?q=${encodeURIComponent(label)}&limit=5`;
     let response = null;
     try {
         response = await fetch(url, { signal: AbortSignal.timeout(5000) });
