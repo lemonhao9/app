@@ -347,8 +347,8 @@ const message = description => ok(description, ref('Message'));
 
 route('get', '/health', {
     operationId: 'health', tag: 'Système', roles: 'public', summary: 'État de l\'API',
-    description: 'Utilisé par le déploiement pour vérifier que l\'API répond.',
-    success: ok('API disponible', object({ status: { type: 'string', enum: ['ok'] } })),
+    description: 'Utilisé par le déploiement pour vérifier que l\'API répond et qu\'elle tourne sur le commit déployé (`version`, `unknown` hors image de prod).',
+    success: ok('API disponible', object({ status: { type: 'string', enum: ['ok'] }, version: { type: 'string' } })),
 });
 
 route('post', '/auth/signup', {

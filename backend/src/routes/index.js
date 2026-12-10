@@ -26,7 +26,7 @@ export const mounts = [
 ];
 
 router.get('/health', function health(_req, res) {
-    res.json({ status: 'ok' });
+    res.json({ status: 'ok', version: process.env.APP_VERSION ?? 'unknown' });
 });
 
 for (const [path, routes] of mounts) {

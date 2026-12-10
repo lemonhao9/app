@@ -2,6 +2,8 @@ services:
   api:
     build:
       target: prod
+      args:
+        APP_VERSION: ${APP_VERSION:-unknown}
     restart: always
     init: true
     logging:

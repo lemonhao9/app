@@ -86,31 +86,37 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
           printf 'Host vps\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  StrictHostKeyChecking yes\n' "$VPS_HOST" "$VPS_USER" > ~/.ssh/config
           chmod 600 ~/.ssh/config
-      - name: Copy frontend build to the VPS
-        run: rsync -az --delete frontend/dist/ vps:/opt/homecycl-home/frontend/dist/
       - name: Deploy on the VPS
         run: |
-          ssh vps 'bash -s' <<'EOF'
+          ssh vps "DEPLOY_SHA=$GITHUB_SHA bash -s" <<'EOF'
           set -euo pipefail
           cd /opt/homecycl-home
-          git pull --ff-only origin main
+          git fetch origin main
+          git merge --ff-only "$DEPLOY_SHA"
+          export APP_VERSION="$DEPLOY_SHA"
           compose() { docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile production "$@"; }
           compose pull --ignore-buildable
           compose build --pull
           compose run --rm --no-deps --user root api find /app/uploads ! -user node -exec chown node:node {} +
+          compose up -d --force-recreate --no-deps api
           compose up -d
+          compose ps api
           docker image prune -f
           EOF
       - name: Health check
         run: |
-          for attempt in $(seq 1 12); do
-            if curl -fsS -L https://homecyclhome.lemonhao.fr/api/v1/health; then
+          for attempt in $(seq 1 24); do
+            version="$(curl -fsS -L https://homecyclhome.lemonhao.fr/api/v1/health | jq -r '.version' || true)"
+            if [ "$version" = "$GITHUB_SHA" ]; then
+              echo "API en ligne sur $GITHUB_SHA"
               exit 0
             fi
-            echo "API pas encore prête (tentative $attempt/12)"
+            echo "Version en ligne : ${version:-aucune réponse}, attendue : $GITHUB_SHA (tentative $attempt/24)"
             sleep 5
           done
           exit 1
+      - name: Copy frontend build to the VPS
+        run: rsync -az --delete frontend/dist/ vps:/opt/homecycl-home/frontend/dist/
       - name: Remove SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key

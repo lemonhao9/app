@@ -58,7 +58,7 @@
           "Système"
         ],
         "summary": "État de l'API",
-        "description": "Accès public.\n\nUtilisé par le déploiement pour vérifier que l'API répond.",
+        "description": "Accès public.\n\nUtilisé par le déploiement pour vérifier que l'API répond et qu'elle tourne sur le commit déployé (`version`, `unknown` hors image de prod).",
         "security": [],
         "responses": {
           "200": {
@@ -73,10 +73,14 @@
                       "enum": [
                         "ok"
                       ]
+                    },
+                    "version": {
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "status"
+                    "status",
+                    "version"
                   ]
                 }
               }
