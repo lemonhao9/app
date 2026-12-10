@@ -3,8 +3,6 @@
 Home bike repair & maintenance booking platform for **LeCycleLyonnais**, Lyon.  
 A technician is automatically assigned based on the client's address zone and availability.
 
-> Academic project - CDA certification (Concepteur Développeur d'Applications)
-
 ---
 
 ## Stack
