@@ -99,7 +99,8 @@ jobs:
           compose build --pull
           compose run --rm --no-deps -T --user root api find /app/uploads ! -user node -exec chown node:node {} + </dev/null
           compose up -d --force-recreate --no-deps api
-          compose up -d          compose ps api
+          compose up -d          
+          compose ps api
           docker image prune -f
           EOF
       - name: Health check
