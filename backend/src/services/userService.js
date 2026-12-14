@@ -6,6 +6,7 @@ import { toSafeUser } from './authServices.js'
 import { getClient } from '../utils/db.js'
 import * as bikeRepository from '../repositories/bikeRepository.js';
 import * as interventionRepository from '../repositories/interventionRepository.js';
+import * as messageRepository from '../repositories/messageRepository.js';
 import * as addressRepository from '../repositories/addressRepository.js';
 import { syncSlotsInBackground } from './slotGenerationService.js';
 
@@ -159,6 +160,7 @@ export async function deleteAccount(userId) {
         await client.query('BEGIN');
         bikes = await bikeRepository.findByUserId(userId, client);
         await interventionRepository.cancelActiveByClientId(userId, client);
+        await messageRepository.removeByClientId(userId, client);
         photoUrls = await interventionRepository.removePhotosByClientId(userId, client);
         await interventionRepository.anonymizeAddressesByClientId(userId, client);
         await bikeRepository.removeUnreferencedByUserId(userId, client);

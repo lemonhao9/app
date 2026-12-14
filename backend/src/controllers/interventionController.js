@@ -1,5 +1,6 @@
 import * as interventionService from '../services/interventionService.js';
-import { createInterventionSchema, completeInterventionSchema, myInterventionsQuerySchema, technicianHistoryQuerySchema, adminInterventionsQuerySchema, reassignInterventionSchema, planningQuerySchema } from '../utils/schemas.js';
+import * as messageService from '../services/messageService.js';
+import { createInterventionSchema, completeInterventionSchema, myInterventionsQuerySchema, technicianHistoryQuerySchema, adminInterventionsQuerySchema, reassignInterventionSchema, planningQuerySchema, interventionMessagesQuerySchema } from '../utils/schemas.js';
 import { sendValidationError } from '../utils/validation.js';
 
 export async function createIntervention(req, res, next) {
@@ -19,6 +20,19 @@ export async function addPhotos(req, res, next) {
     try {
         const photos = await interventionService.addPhotos(req.user.userId, req.user.role, Number(req.params.id), req.files ?? []);
         res.status(201).json({ photos });
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function getInterventionMessages(req, res, next) {
+    const parsed = interventionMessagesQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+        return sendValidationError(res, parsed.error);
+    }
+    try {
+        const page = await messageService.getMessages(req.user.userId, req.user.role, Number(req.params.id), parsed.data);
+        res.json(page);
     } catch (err) {
         next(err);
     }

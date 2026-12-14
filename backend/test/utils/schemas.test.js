@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { planningQuerySchema, clientListQuerySchema, companyUpdateSchema, technicianCreateSchema, userUpdateSchema, adminUserUpdateSchema, userSchema, zoneSchema } from '../../src/utils/schemas.js';
+import { planningQuerySchema, clientListQuerySchema, companyUpdateSchema, technicianCreateSchema, userUpdateSchema, adminUserUpdateSchema, userSchema, zoneSchema, interventionMessagesQuerySchema, socketJoinSchema, socketMessageSchema } from '../../src/utils/schemas.js';
 
 describe('planningQuerySchema', () => {
     it('accepte une semaine', () => {
@@ -127,5 +127,58 @@ describe('objets stricts et permissifs (API zod 4)', () => {
         const result = zoneSchema.parse({ name: 'Lyon 1er', geojson });
 
         expect(result.geojson.properties).toEqual({ nom: 'Lyon 1er' });
+    });
+});
+
+
+describe('interventionMessagesQuerySchema', () => {
+    it('donne 50 messages par défaut, sans curseur', () => {
+        expect(interventionMessagesQuerySchema.parse({})).toEqual({ limit: 50 });
+    });
+
+    it('convertit before et limit reçus en texte', () => {
+        expect(interventionMessagesQuerySchema.parse({ before: '12', limit: '20' })).toEqual({ before: 12, limit: 20 });
+    });
+
+    it('refuse plus de 100 messages et un curseur hors des entiers PostgreSQL', () => {
+        expect(interventionMessagesQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
+        expect(interventionMessagesQuerySchema.safeParse({ before: '2147483648' }).success).toBe(false);
+    });
+});
+
+describe('socketJoinSchema', () => {
+    it('accepte un identifiant entier positif', () => {
+        expect(socketJoinSchema.safeParse({ intervention_id: 3 }).success).toBe(true);
+    });
+
+    it('refuse un identifiant en texte, négatif, un champ inconnu ou rien', () => {
+        expect(socketJoinSchema.safeParse({ intervention_id: '3' }).success).toBe(false);
+        expect(socketJoinSchema.safeParse({ intervention_id: -1 }).success).toBe(false);
+        expect(socketJoinSchema.safeParse({ intervention_id: 3, room: 'x' }).success).toBe(false);
+        expect(socketJoinSchema.safeParse(undefined).success).toBe(false);
+    });
+});
+
+describe('socketMessageSchema', () => {
+    it('retire les espaces autour du texte', () => {
+        expect(socketMessageSchema.parse({ intervention_id: 3, content: '  Bonjour  ' })).toEqual({ intervention_id: 3, content: 'Bonjour' });
+    });
+
+    it("refuse un message vide ou fait d'espaces", () => {
+        expect(socketMessageSchema.safeParse({ intervention_id: 3, content: '' }).success).toBe(false);
+        expect(socketMessageSchema.safeParse({ intervention_id: 3, content: '   ' }).success).toBe(false);
+    });
+
+    it('accepte 2000 caractères et refuse au-delà', () => {
+        expect(socketMessageSchema.safeParse({ intervention_id: 3, content: 'a'.repeat(2000) }).success).toBe(true);
+        expect(socketMessageSchema.safeParse({ intervention_id: 3, content: 'a'.repeat(2001) }).success).toBe(false);
+    });
+
+    it('refuse le caractère nul, que PostgreSQL ne stocke pas', () => {
+        expect(socketMessageSchema.safeParse({ intervention_id: 3, content: 'a\u0000b' }).success).toBe(false);
+    });
+
+    it("refuse une adresse de photo envoyée par le socket (les photos passent par l'API)", () => {
+        expect(socketMessageSchema.safeParse({ intervention_id: 3, content: 'x', photo_url: '/uploads/a.jpg' }).success).toBe(false);
     });
 });

@@ -202,3 +202,24 @@ export const companyUpdateSchema = z.strictObject({
     host_name: requiredText(255),
     host_address: requiredText(255),
 });
+
+
+const interventionId = z.number().int().positive().max(2147483647);
+
+export const interventionMessagesQuerySchema = z.object({
+    before: z.coerce.number().int().positive().max(2147483647).optional(),
+    limit: z.coerce.number().int().positive().max(100).default(50),
+});
+
+export const socketJoinSchema = z.strictObject({
+    intervention_id: interventionId,
+});
+
+export const socketMessageSchema = z.strictObject({
+    intervention_id: interventionId,
+    content: z.string()
+        .trim()
+        .min(1, 'Le message est vide')
+        .max(2000, 'Le message ne peut dépasser 2000 caractères')
+        .regex(/^[^\u0000]*$/, 'Le message contient un caractère non autorisé'),
+});

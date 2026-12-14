@@ -8,6 +8,7 @@ import * as bikeRepository from '../../src/repositories/bikeRepository.js';
 import * as zoneRepository from '../../src/repositories/zoneRepository.js';
 import * as feesRepository from '../../src/repositories/feesRepository.js';
 import * as productsRepository from '../../src/repositories/productsRepository.js';
+import * as messageRepository from '../../src/repositories/messageRepository.js';
 import * as db from '../../src/utils/db.js';
 
 vi.mock('../../src/repositories/interventionRepository.js');
@@ -17,6 +18,7 @@ vi.mock('../../src/repositories/bikeRepository.js');
 vi.mock('../../src/repositories/zoneRepository.js');
 vi.mock('../../src/repositories/feesRepository.js');
 vi.mock('../../src/repositories/productsRepository.js');
+vi.mock('../../src/repositories/messageRepository.js');
 vi.mock('../../src/utils/socket.js');
 vi.mock('../../src/utils/db.js');
 
@@ -403,7 +405,7 @@ describe('interventionService.addPhotos', () => {
         client = { query: vi.fn().mockResolvedValue({}), release: vi.fn() };
         db.getClient.mockResolvedValue(client);
     });
-    
+
     it("lève une 404 si l'utilisateur n'a pas accès à l'intervention", async () => {
         interventionRepository.findById.mockResolvedValue({ client_id: 1, technician_id: 9 });
 
@@ -426,6 +428,38 @@ describe('interventionService.addPhotos', () => {
         expect(client.query).toHaveBeenLastCalledWith('COMMIT');
         expect(client.release).toHaveBeenCalledTimes(1);
         expect(result).toEqual([{ photo_id: 1, url: '/uploads/a.jpg' }, { photo_id: 2, url: '/uploads/b.jpg' }]);
+    });
+    
+    
+    it("ajoute chaque photo au fil de suivi dans la même transaction, puis la diffuse après le COMMIT", async () => {
+        const emit = vi.fn();
+        const to = vi.fn(() => ({ emit }));
+        socketUtil.getIO.mockReturnValue({ to });
+        interventionRepository.findById.mockResolvedValue({ client_id: 1, technician_id: 9, state: 'prochainement' });
+        interventionRepository.addPhoto.mockResolvedValueOnce({ photo_id: 1, url: '/uploads/a.jpg' });
+        const message = { message_id: 5, intervention_id: 42, user_id: 1, photo_url: '/uploads/a.jpg' };
+        messageRepository.create.mockImplementationOnce(async () => {
+            expect(client.query).not.toHaveBeenCalledWith('COMMIT');
+            return message;
+        });
+
+        await interventionService.addPhotos(1, 'client', 42, [{ filename: 'a.jpg' }]);
+
+        expect(messageRepository.create).toHaveBeenCalledWith({ interventionId: 42, userId: 1, photoUrl: '/uploads/a.jpg' }, client);
+        expect(to).toHaveBeenCalledWith('intervention:42');
+        expect(emit).toHaveBeenCalledWith('message:new', message);
+    });
+
+    it("ne diffuse rien si la transaction échoue", async () => {
+        const emit = vi.fn();
+        socketUtil.getIO.mockReturnValue({ to: vi.fn(() => ({ emit })) });
+        interventionRepository.findById.mockResolvedValue({ client_id: 1, technician_id: 9, state: 'en cours' });
+        interventionRepository.addPhoto.mockResolvedValue({ photo_id: 1, url: '/uploads/a.jpg' });
+        messageRepository.create.mockRejectedValueOnce(new Error('connexion perdue'));
+
+        await expect(interventionService.addPhotos(9, 'technician', 42, [{ filename: 'a.jpg' }])).rejects.toThrow('connexion perdue');
+        expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+        expect(emit).not.toHaveBeenCalled();
     });
 
     it("refuse l'ajout de photo si l'intervention n'est plus en cours", async () => {

@@ -810,7 +810,7 @@
           "Utilisateurs"
         ],
         "summary": "Supprimer son compte (RGPD)",
-        "description": "Rôle : client.\n\nAnonymise le compte, annule les interventions à venir, supprime adresses et photos. Refusé (409) si une intervention est en cours.",
+        "description": "Rôle : client.\n\nAnonymise le compte, annule les interventions à venir, supprime adresses, photos et fils de suivi de ses interventions. Refusé (409) si une intervention est en cours.",
         "responses": {
           "200": {
             "description": "Compte supprimé",
@@ -3698,7 +3698,7 @@
           "Interventions"
         ],
         "summary": "Ajouter des photos",
-        "description": "Rôles : client, technicien.\n\n6 photos maximum par envoi, champ `photos`. Client : intervention à venir ou en cours ; technicien : en cours. Les fichiers sont supprimés si la requête échoue.",
+        "description": "Rôles : client, technicien.\n\n6 photos maximum par envoi, champ `photos`. Client : intervention à venir ou en cours ; technicien : en cours. Chaque photo est aussi ajoutée au fil de suivi. Les fichiers sont supprimés si la requête échoue.",
         "parameters": [
           {
             "name": "id",
@@ -3771,6 +3771,73 @@
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/interventions/{id}/messages": {
+      "get": {
+        "operationId": "getInterventionMessages",
+        "tags": [
+          "Interventions"
+        ],
+        "summary": "Fil de suivi",
+        "description": "Rôles : client, technicien, administrateur.\n\nMessages et photos du fil, du plus ancien au plus récent : les `limit` derniers, ou ceux qui précèdent `before` (identifiant de message). Client et technicien : leurs interventions uniquement (404 sinon). Le texte s'envoie par Socket.io (`message:send`), les photos par `POST /interventions/{id}/photos`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page de messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterventionMessagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -5469,6 +5536,75 @@
           "photo_id",
           "url",
           "created_at"
+        ]
+      },
+      "InterventionMessage": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "integer"
+          },
+          "intervention_id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "author_role": {
+            "type": "string",
+            "enum": [
+              "client",
+              "technician",
+              "admin"
+            ]
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "photo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "message_id",
+          "intervention_id",
+          "user_id",
+          "author_name",
+          "author_role",
+          "content",
+          "photo_url",
+          "created_at"
+        ]
+      },
+      "InterventionMessagePage": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterventionMessage"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messages",
+          "hasMore"
         ]
       },
       "InterventionDetail": {

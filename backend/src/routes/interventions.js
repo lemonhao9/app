@@ -10,6 +10,7 @@ const router = Router();
 router.param('id', validateIdParam);
 router.post('/', authenticate, authorize('client'), interventionController.createIntervention);
 router.post('/:id/photos', authenticate, authorize('client', 'technician'), uploadImages('photos', 6), interventionController.addPhotos);
+router.get('/:id/messages', authenticate, authorize('client', 'technician', 'admin'), interventionController.getInterventionMessages);
 router.get('/me', authenticate, authorize('client'), interventionController.getMyInterventions);
 router.get('/today', authenticate, authorize('technician'), interventionController.getTodayForTechnician);
 router.get('/history', authenticate, authorize('technician'), interventionController.getHistoryForTechnician);

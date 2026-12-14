@@ -7,6 +7,8 @@ import * as addressRepository from '../repositories/addressRepository.js';
 import * as zoneRepository from '../repositories/zoneRepository.js';
 import * as feesRepository from '../repositories/feesRepository.js';
 import * as productsRepository from '../repositories/productsRepository.js';
+import * as messageRepository from '../repositories/messageRepository.js';
+import { broadcastMessage } from './messageService.js';
 
 function stateChangedError() {
     const err = new Error("L'état de cette intervention vient de changer, rechargez la page");
@@ -134,14 +136,18 @@ export async function addPhotos(userId, role, interventionId, files) {
         err.status = 409;
         throw err;
     }
-        const client = await getClient();
+    const client = await getClient();
     try {
         await client.query('BEGIN');
         const photos = [];
+        const messages = [];
         for (const file of files) {
-            photos.push(await interventionRepository.addPhoto(interventionId, `/uploads/${file.filename}`, client));
+            const url = `/uploads/${file.filename}`;
+            photos.push(await interventionRepository.addPhoto(interventionId, url, client));
+            messages.push(await messageRepository.create({ interventionId, userId, photoUrl: url }, client));
         }
         await client.query('COMMIT');
+        for (const message of messages) broadcastMessage(message);
         return photos;
     } catch (err) {
         await client.query('ROLLBACK');
