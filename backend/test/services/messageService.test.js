@@ -115,3 +115,25 @@ describe('messageService.sendMessage', () => {
         await expect(messageService.sendMessage(5, 'admin', 42, 'Bonjour')).resolves.toEqual({ message_id: 7, intervention_id: 42 });
     });
 });
+
+describe('messageService.reassignmentMessage', () => {
+    const slot = { technician_id: 7, technician_name: 'Marie', day_label: '12/01/2027', start_label: '14h00' };
+
+    it('annonce le nouveau technicien, la date et l\'heure quand le technicien change', () => {
+        expect(messageService.reassignmentMessage(9, slot)).toEqual({
+            systemEvent: 'technician_changed',
+            content: "L'intervention a été confiée à Marie, le 12/01/2027 à 14h00.",
+        });
+    });
+
+    it("annonce seulement le nouvel horaire quand le technicien reste le même", () => {
+        expect(messageService.reassignmentMessage(7, slot)).toEqual({
+            systemEvent: 'slot_changed',
+            content: 'Le rendez-vous a été déplacé au 12/01/2027 à 14h00.',
+        });
+    });
+
+    it("annonce un nouveau technicien quand l'intervention n'en avait plus", () => {
+        expect(messageService.reassignmentMessage(null, slot).systemEvent).toBe('technician_changed');
+    });
+});

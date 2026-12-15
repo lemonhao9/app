@@ -225,9 +225,10 @@ const componentSchemas = {
     InterventionMessage: object({
         message_id: int,
         intervention_id: int,
-        user_id: int,
-        author_name: str,
-        author_role: { type: 'string', enum: ['client', 'technician', 'admin'] },
+        user_id: { ...nullable('integer'), description: 'null pour un message automatique' },
+        author_name: nullable('string'),
+        author_role: { type: ['string', 'null'], enum: ['client', 'technician', 'admin', null] },
+        system_event: { type: ['string', 'null'], enum: ['technician_changed', 'slot_changed', null], description: 'Type du message automatique, null pour un message écrit par une personne' },
         content: nullable('string'),
         photo_url: nullable('string'),
         created_at: { type: 'string', format: 'date-time' },
@@ -757,7 +758,7 @@ route('patch', '/interventions/{id}/complete', {
 });
 route('patch', '/interventions/{id}/reassign', {
     operationId: 'reassignIntervention', tag: 'Interventions', roles: ['admin'], summary: 'Réassigner une intervention',
-    description: 'Le nouveau créneau doit être libre, du même forfait, et son technicien positionné sur la zone du rendez-vous.',
+    description: 'Le nouveau créneau doit être libre, du même forfait, et son technicien positionné sur la zone du rendez-vous. Un message automatique est ajouté au fil (`technician_changed` ou `slot_changed`) ; l\'ancien technicien ne reçoit plus les messages du fil.',
     body: jsonBody(schemas.reassignInterventionSchema),
     success: ok('Intervention réassignée', wrap('intervention', ref('Intervention'))),
     errors: [404, 409],

@@ -17,6 +17,13 @@ export async function findAccessibleIntervention(userId, role, interventionId) {
     throw notFoundError();
 }
 
+export function reassignmentMessage(previousTechnicianId, slot) {
+    if (previousTechnicianId !== slot.technician_id) {
+        return { systemEvent: 'technician_changed', content: `L'intervention a été confiée à ${slot.technician_name}, le ${slot.day_label} à ${slot.start_label}.` };
+    }
+    return { systemEvent: 'slot_changed', content: `Le rendez-vous a été déplacé au ${slot.day_label} à ${slot.start_label}.` };
+}
+
 export function broadcastMessage(message) {
     getIO()?.to(`intervention:${message.intervention_id}`).emit('message:new', message);
 }

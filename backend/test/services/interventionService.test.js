@@ -177,7 +177,94 @@ describe('interventionService.reassignIntervention', () => {
         expect(interventionRepository.reassign).not.toHaveBeenCalled();
     });
 
+    describe('réassignation acceptée', () => {
+        const newSlot = { slot_id: 5, fee_id: 1, technician_id: 7, technician_name: 'Marie', day_label: '12/01/2027', start_label: '14h00', bookable: true };
+        let client;
+        let emit;
+        let to;
+
+        beforeEach(() => {
+            client = { query: vi.fn(), release: vi.fn() };
+            db.getClient.mockResolvedValue(client);
+            emit = vi.fn();
+            to = vi.fn(() => ({ emit }));
+            socketUtil.getIO.mockReturnValue({ to });
+            interventionRepository.findById.mockResolvedValue({ intervention_id: 1, slot_id: 4, zone_id: 26, technician_id: 9, state: 'prochainement' });
+            slotRepository.findBookableInfo.mockResolvedValue(newSlot);
+            slotRepository.findById.mockResolvedValue({ slot_id: 4, fee_id: 1 });
+            zoneRepository.isTechnicianInActiveZone.mockResolvedValue(true);
+            interventionRepository.reassign.mockResolvedValue({ intervention_id: 1, slot_id: 5, technician_id: 7 });
+        });
+
+        it("ajoute au fil, dans la transaction, un message automatique qui annonce le nouveau technicien", async () => {
+            const message = { message_id: 30, intervention_id: 1, user_id: null, system_event: 'technician_changed' };
+            messageRepository.create.mockImplementationOnce(async () => {
+                expect(client.query).not.toHaveBeenCalledWith('COMMIT');
+                return message;
+            });
+
+            const result = await interventionService.reassignIntervention(1, { slot_id: 5 });
+
+            expect(messageRepository.create).toHaveBeenCalledWith({
+                interventionId: 1,
+                systemEvent: 'technician_changed',
+                content: "L'intervention a été confiée à Marie, le 12/01/2027 à 14h00.",
+            }, client);
+            expect(client.query).toHaveBeenCalledWith('COMMIT');
+            expect(to).toHaveBeenCalledWith('intervention:1');
+            expect(emit).toHaveBeenCalledWith('message:new', message);
+            expect(result).toEqual({ intervention_id: 1, slot_id: 5, technician_id: 7 });
+        });
+
+        it("retire l'ancien technicien de la room avant de diffuser le message", async () => {
+            messageRepository.create.mockResolvedValue({ message_id: 30, intervention_id: 1 });
+            socketUtil.removeUserFromRoom.mockImplementation(() => {
+                expect(emit).not.toHaveBeenCalled();
+            });
+
+            await interventionService.reassignIntervention(1, { slot_id: 5 });
+
+            expect(socketUtil.removeUserFromRoom).toHaveBeenCalledWith(9, 'intervention:1');
+            expect(emit).toHaveBeenCalled();
+        });
+
+        it("annonce seulement le nouvel horaire quand le technicien reste le même, sans retirer personne", async () => {
+            slotRepository.findBookableInfo.mockResolvedValue({ ...newSlot, technician_id: 9, technician_name: 'Jean' });
+            messageRepository.create.mockResolvedValue({ message_id: 31, intervention_id: 1 });
+
+            await interventionService.reassignIntervention(1, { slot_id: 5 });
+
+            expect(messageRepository.create).toHaveBeenCalledWith({
+                interventionId: 1,
+                systemEvent: 'slot_changed',
+                content: 'Le rendez-vous a été déplacé au 12/01/2027 à 14h00.',
+            }, client);
+            expect(socketUtil.removeUserFromRoom).not.toHaveBeenCalled();
+        });
+
+        it("n'enregistre ni ne diffuse rien, et ne retire personne, si la transaction échoue", async () => {
+            interventionRepository.reassign.mockRejectedValue(Object.assign(new Error('duplicate'), { code: '23505' }));
+
+            await expect(interventionService.reassignIntervention(1, { slot_id: 5 })).rejects.toMatchObject({ status: 409 });
+
+            expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+            expect(messageRepository.create).not.toHaveBeenCalled();
+            expect(socketUtil.removeUserFromRoom).not.toHaveBeenCalled();
+            expect(emit).not.toHaveBeenCalled();
+        });
+
+        it("annule la réassignation si le message ne peut pas être enregistré", async () => {
+            messageRepository.create.mockRejectedValue(new Error('connexion perdue'));
+
+            await expect(interventionService.reassignIntervention(1, { slot_id: 5 })).rejects.toThrow('connexion perdue');
+
+            expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+            expect(client.query).not.toHaveBeenCalledWith('COMMIT');
+            expect(emit).not.toHaveBeenCalled();
+        });
+    });
 });
+
 describe('interventionService.createIntervention (contrôles de zone, ADR-17)', () => {
     const input = { bike_id: 3, slot_id: 5, address_id: 9, product_ids: [] };
 
@@ -429,8 +516,8 @@ describe('interventionService.addPhotos', () => {
         expect(client.release).toHaveBeenCalledTimes(1);
         expect(result).toEqual([{ photo_id: 1, url: '/uploads/a.jpg' }, { photo_id: 2, url: '/uploads/b.jpg' }]);
     });
-    
-    
+
+
     it("ajoute chaque photo au fil de suivi dans la même transaction, puis la diffuse après le COMMIT", async () => {
         const emit = vi.fn();
         const to = vi.fn(() => ({ emit }));

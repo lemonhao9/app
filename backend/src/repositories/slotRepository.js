@@ -39,7 +39,10 @@ export async function findBookableInfo(slotId) {
     const result = await query(
         `SELECT
             s.slot_id, s.fee_id, s.technician_id, s.day, s.start_at,
-            (
+            t.name AS technician_name,
+            to_char(s.day, 'DD/MM/YYYY') AS day_label,
+            to_char(s.start_at, 'HH24"h"MI') AS start_label,
+                (
                 t.is_active
                 AND NOT EXISTS (
                     SELECT 1 FROM intervention i

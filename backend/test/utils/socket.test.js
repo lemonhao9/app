@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterAll } from 'vitest';
 import { createServer } from 'node:http';
-import { initSocket, getIO, disconnectUser } from '../../src/utils/socket.js';
+import { initSocket, getIO, disconnectUser, removeUserFromRoom } from '../../src/utils/socket.js';
 
 describe('utils/socket', () => {
     afterAll(() => {
@@ -9,6 +9,7 @@ describe('utils/socket', () => {
 
     it("ne fait rien avant le démarrage du serveur Socket.io (scripts, tests)", () => {
         expect(() => disconnectUser(7)).not.toThrow();
+        expect(() => removeUserFromRoom(7, 'intervention:1')).not.toThrow();
     });
 
     it("limite la taille d'un paquet reçu à 16 Ko", () => {
@@ -25,5 +26,15 @@ describe('utils/socket', () => {
 
         expect(inRoom).toHaveBeenCalledWith('user:7');
         expect(disconnectSockets).toHaveBeenCalledWith(true);
+    });
+
+    it("retire toutes les connexions de l'utilisateur d'une room, sans les couper", () => {
+        const socketsLeave = vi.fn();
+        const inRoom = vi.spyOn(getIO(), 'in').mockReturnValue({ socketsLeave });
+
+        removeUserFromRoom(9, 'intervention:1');
+
+        expect(inRoom).toHaveBeenCalledWith('user:9');
+        expect(socketsLeave).toHaveBeenCalledWith('intervention:1');
     });
 });

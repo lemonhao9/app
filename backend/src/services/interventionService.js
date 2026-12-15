@@ -1,5 +1,5 @@
 import { getClient } from '../utils/db.js';
-import { getIO } from '../utils/socket.js';
+import { getIO, removeUserFromRoom } from '../utils/socket.js';
 import * as interventionRepository from '../repositories/interventionRepository.js';
 import * as slotRepository from '../repositories/slotRepository.js';
 import * as bikeRepository from '../repositories/bikeRepository.js';
@@ -8,7 +8,7 @@ import * as zoneRepository from '../repositories/zoneRepository.js';
 import * as feesRepository from '../repositories/feesRepository.js';
 import * as productsRepository from '../repositories/productsRepository.js';
 import * as messageRepository from '../repositories/messageRepository.js';
-import { broadcastMessage } from './messageService.js';
+import { broadcastMessage, reassignmentMessage } from './messageService.js';
 
 function stateChangedError() {
     const err = new Error("L'état de cette intervention vient de changer, rechargez la page");
@@ -235,9 +235,11 @@ export async function reassignIntervention(interventionId, { slot_id }) {
 
     const client = await getClient();
     let updated;
+    let message;
     try {
         await client.query('BEGIN');
         updated = await interventionRepository.reassign(interventionId, { slotId: slot_id, technicianId: slot.technician_id }, client);
+        message = await messageRepository.create({ interventionId, ...reassignmentMessage(intervention.technician_id, slot) }, client);
         await client.query('COMMIT');
     } catch (err) {
         await client.query('ROLLBACK');
@@ -245,6 +247,10 @@ export async function reassignIntervention(interventionId, { slot_id }) {
     } finally {
         client.release();
     }
+    if (intervention.technician_id && intervention.technician_id !== slot.technician_id) {
+        removeUserFromRoom(intervention.technician_id, `intervention:${interventionId}`);
+    }
+    broadcastMessage(message);
     return updated;
 }
 

@@ -4326,7 +4326,7 @@
           "Interventions"
         ],
         "summary": "Réassigner une intervention",
-        "description": "Rôle : administrateur.\n\nLe nouveau créneau doit être libre, du même forfait, et son technicien positionné sur la zone du rendez-vous.",
+        "description": "Rôle : administrateur.\n\nLe nouveau créneau doit être libre, du même forfait, et son technicien positionné sur la zone du rendez-vous. Un message automatique est ajouté au fil (`technician_changed` ou `slot_changed`) ; l'ancien technicien ne reçoit plus les messages du fil.",
         "parameters": [
           {
             "name": "id",
@@ -5548,18 +5548,41 @@
             "type": "integer"
           },
           "user_id": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null pour un message automatique"
           },
           "author_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "author_role": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "client",
               "technician",
-              "admin"
+              "admin",
+              null
             ]
+          },
+          "system_event": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "technician_changed",
+              "slot_changed",
+              null
+            ],
+            "description": "Type du message automatique, null pour un message écrit par une personne"
           },
           "content": {
             "type": [
@@ -5584,6 +5607,7 @@
           "user_id",
           "author_name",
           "author_role",
+          "system_event",
           "content",
           "photo_url",
           "created_at"

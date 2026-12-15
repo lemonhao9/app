@@ -1,19 +1,19 @@
 import pool from '../utils/db.js';
 
 const MESSAGE_COLUMNS = `m.comment_id AS message_id, m.intervention_id, m.user_id, u.name AS author_name, u.role AS author_role,
-    m.content, m.photo_url, m.created_at`;
+    m.system_event, m.content, m.photo_url, m.created_at`;
 
-export async function create({ interventionId, userId, content = null, photoUrl = null }, runner = pool) {
+export async function create({ interventionId, userId = null, content = null, photoUrl = null, systemEvent = null }, runner = pool) {
     const result = await runner.query(
         `WITH m AS (
-            INSERT INTO intervention_comment (intervention_id, user_id, content, photo_url)
-            VALUES ($1, $2, $3, $4)
-            RETURNING comment_id, intervention_id, user_id, content, photo_url, created_at
+            INSERT INTO intervention_comment (intervention_id, user_id, content, photo_url, system_event)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING comment_id, intervention_id, user_id, content, photo_url, system_event, created_at
         )
         SELECT ${MESSAGE_COLUMNS}
         FROM m
-        JOIN "user" u ON u.user_id = m.user_id`,
-        [interventionId, userId, content, photoUrl]
+        LEFT JOIN "user" u ON u.user_id = m.user_id`,
+        [interventionId, userId, content, photoUrl, systemEvent]
     );
     return result.rows[0];
 }
@@ -23,7 +23,7 @@ export async function findByInterventionId(interventionId, { before, limit }, ru
         `SELECT * FROM (
             SELECT ${MESSAGE_COLUMNS}
             FROM intervention_comment m
-            JOIN "user" u ON u.user_id = m.user_id
+            LEFT JOIN "user" u ON u.user_id = m.user_id
             WHERE m.intervention_id = $1 AND ($2::integer IS NULL OR m.comment_id < $2)
             ORDER BY m.comment_id DESC
             LIMIT $3

@@ -20,3 +20,7 @@ export function getIO() {
 export function disconnectUser(userId) {
     io?.in(`user:${userId}`).disconnectSockets(true);
 }
+
+export function removeUserFromRoom(userId, room) {
+    io?.in(`user:${userId}`).socketsLeave(room);
+}
