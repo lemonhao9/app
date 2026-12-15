@@ -7,6 +7,7 @@ import * as messageRepository from '../../src/repositories/messageRepository.js'
 import * as addressRepository from '../../src/repositories/addressRepository.js';
 import * as db from '../../src/utils/db.js';
 import * as fileStorage from '../../src/utils/fileStorage.js';
+import * as socketUtil from '../../src/utils/socket.js';
 import * as slotGenerationService from '../../src/services/slotGenerationService.js';
 import * as userService from '../../src/services/userService.js';
 
@@ -17,6 +18,7 @@ vi.mock('../../src/repositories/messageRepository.js');
 vi.mock('../../src/repositories/addressRepository.js');
 vi.mock('../../src/utils/db.js');
 vi.mock('../../src/utils/fileStorage.js');
+vi.mock('../../src/utils/socket.js');
 vi.mock('../../src/services/slotGenerationService.js');
 vi.mock('bcryptjs');
 
@@ -111,6 +113,7 @@ describe('userService.deleteAccount', () => {
         expect(client.release).toHaveBeenCalled();
         expect(fileStorage.deletePhotoFile.mock.calls.map(call => call[0]).sort())
             .toEqual(['/uploads/inter.jpg', '/uploads/moi.jpg', '/uploads/velo.jpg']);
+        expect(socketUtil.disconnectUser).toHaveBeenCalledWith(1);
     });
 
     it('annule la transaction et ne supprime aucun fichier si une étape échoue', async () => {
@@ -124,6 +127,7 @@ describe('userService.deleteAccount', () => {
         expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
         expect(client.release).toHaveBeenCalled();
         expect(fileStorage.deletePhotoFile).not.toHaveBeenCalled();
+        expect(socketUtil.disconnectUser).not.toHaveBeenCalled();
     });
 
     it("refuse la suppression (409) tant qu'une intervention est en cours", async () => {
@@ -184,6 +188,7 @@ describe('userService.regenerateTemporaryPassword', () => {
 
         await expect(userService.regenerateTemporaryPassword(1)).rejects.toMatchObject({ status: 409 });
         expect(userRepository.resetTemporaryPassword).not.toHaveBeenCalled();
+        expect(socketUtil.disconnectUser).not.toHaveBeenCalled();
     });
 
     it('génère un nouveau provisoire, ne stocke que son hash et le renvoie une fois', async () => {
@@ -196,6 +201,7 @@ describe('userService.regenerateTemporaryPassword', () => {
         expect(bcrypt.hash).toHaveBeenCalledWith(result.temporaryPassword, 12);
         expect(userRepository.resetTemporaryPassword).toHaveBeenCalledWith(1, 'hashed-temp');
         expect(result.user).toEqual({ user_id: 1, role: 'technician', must_change_password: true });
+        expect(socketUtil.disconnectUser).toHaveBeenCalledWith(1);
     });
 });
 
@@ -323,6 +329,7 @@ describe('userService.deactivateUser / activateUser', () => {
     it("refuse que l'admin désactive son propre compte (409)", async () => {
         await expect(userService.deactivateUser(1, 1)).rejects.toMatchObject({ status: 409 });
         expect(userRepository.setActive).not.toHaveBeenCalled();
+        expect(socketUtil.disconnectUser).not.toHaveBeenCalled();
     });
 
     it('refuse tant que des interventions sont à venir ou en cours (409)', async () => {
@@ -330,6 +337,7 @@ describe('userService.deactivateUser / activateUser', () => {
 
         await expect(userService.deactivateUser(99, 1)).rejects.toMatchObject({ status: 409 });
         expect(userRepository.setActive).not.toHaveBeenCalled();
+        expect(socketUtil.disconnectUser).not.toHaveBeenCalled();
     });
 
     it('désactive un compte sans intervention active', async () => {
@@ -340,6 +348,7 @@ describe('userService.deactivateUser / activateUser', () => {
 
         expect(userRepository.setActive).toHaveBeenCalledWith(1, false);
         expect(user.is_active).toBe(false);
+        expect(socketUtil.disconnectUser).toHaveBeenCalledWith(1);
     });
 
     it('refuse de réactiver un compte supprimé (409)', async () => {

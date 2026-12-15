@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import jwt from 'jsonwebtoken';
 import * as userRepository from '../../src/repositories/userRepository.js';
-import { authenticateSocket } from '../../src/middlewares/authenticateSocket.js';
+import { authenticateSocket, sessionError } from '../../src/middlewares/authenticateSocket.js';
 
 vi.mock('jsonwebtoken');
 vi.mock('../../src/repositories/userRepository.js');
@@ -21,7 +21,7 @@ function errorMessageOf(next) {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    jwt.verify.mockReturnValue({ userId: 1, iat: 1000 });
+    jwt.verify.mockReturnValue({ userId: 1, iat: 1000, exp: 4102444800 });
     userRepository.findById.mockResolvedValue(activeUser);
 });
 
@@ -33,7 +33,7 @@ describe('authenticateSocket', () => {
         await authenticateSocket(socket, next);
 
         expect(next).toHaveBeenCalledWith();
-        expect(socket.data).toEqual({ userId: 1, role: 'client' });
+        expect(socket.data).toEqual({ userId: 1, role: 'client', token: { iat: 1000, exp: 4102444800 } });
     });
 
     it('refuse une connexion sans jeton', async () => {
@@ -91,5 +91,22 @@ describe('authenticateSocket', () => {
         await authenticateSocket(makeSocket(), next);
 
         expect(errorMessageOf(next)).toBe('Une erreur est survenue');
+    });
+});
+
+describe('sessionError', () => {
+    const token = { iat: 1000, exp: 2000 };
+
+    it('accepte un compte actif avec un jeton encore valable', () => {
+        expect(sessionError(activeUser, token, 1999 * 1000)).toBeNull();
+    });
+
+    it("refuse un jeton arrivé à expiration pendant la connexion", () => {
+        expect(sessionError(activeUser, token, 2000 * 1000)).toBe('Session expirée : veuillez vous reconnecter');
+    });
+
+    it("refuse un compte supprimé ou désactivé avant de regarder le jeton", () => {
+        expect(sessionError(null, token, 0)).toBe('Compte introuvable ou désactivé');
+        expect(sessionError({ ...activeUser, is_active: false }, token, 0)).toBe('Compte introuvable ou désactivé');
     });
 });

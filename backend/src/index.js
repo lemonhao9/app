@@ -8,7 +8,7 @@ import { errorHandler } from './middlewares/errorHandler.js';
 import { authenticateSocket } from './middlewares/authenticateSocket.js';
 import router from './routes/index.js';
 import path from 'node:path';
-import { registerInterventionHandlers } from './sockets/interventionSocket.js';
+import { handleConnection } from './sockets/connection.js';
 import { startSlotScheduler } from './services/slotScheduler.js';
 
 const app = express();
@@ -39,7 +39,7 @@ app.use(errorHandler);
 
 io.use(authenticateSocket);
 
-io.on('connection', registerInterventionHandlers);
+io.on('connection', handleConnection);
 
 const PORT = process.env.PORT || 3000;
 httpServer.listen(PORT, () => {

@@ -4,6 +4,7 @@ import * as userRepository from '../repositories/userRepository.js';
 import { deletePhotoFile } from '../utils/fileStorage.js';
 import { toSafeUser } from './authServices.js'
 import { getClient } from '../utils/db.js'
+import { disconnectUser } from '../utils/socket.js';
 import * as bikeRepository from '../repositories/bikeRepository.js';
 import * as interventionRepository from '../repositories/interventionRepository.js';
 import * as messageRepository from '../repositories/messageRepository.js';
@@ -63,6 +64,7 @@ export async function regenerateTemporaryPassword(userId) {
         err.status = 404;
         throw err;
     }
+    disconnectUser(userId);
     return { user: updated, temporaryPassword };
 }
 
@@ -130,6 +132,7 @@ export async function deactivateUser(adminId, userId) {
         throw err;
     }
     const updated = await userRepository.setActive(userId, false);
+    disconnectUser(userId);
     return toSafeUser(updated);
 }
 
@@ -174,6 +177,8 @@ export async function deleteAccount(userId) {
     } finally {
         client.release();
     }
+    disconnectUser(userId);
+
     const files = [user.picture, ...bikes.map(bike => bike.photo), ...photoUrls].filter(Boolean);
     await Promise.all(files.map(deletePhotoFile));
 }
