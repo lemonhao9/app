@@ -233,7 +233,7 @@ const componentSchemas = {
         photo_url: nullable('string'),
         created_at: { type: 'string', format: 'date-time' },
     }),
-    InterventionMessagePage: object({ messages: listOf('InterventionMessage'), hasMore: bool }),
+    InterventionMessagePage: object({ messages: listOf('InterventionMessage'), hasMore: bool, readOnly: { type: 'boolean', description: "true quand l'intervention est terminée ou annulée : plus personne ne peut écrire" } }),
     InterventionDetail: object({
         intervention_id: int,
         state: ref('InterventionState'),
@@ -705,7 +705,7 @@ route('post', '/interventions/{id}/photos', {
 });
 route('get', '/interventions/{id}/messages', {
     operationId: 'getInterventionMessages', tag: 'Interventions', roles: ['client', 'technician', 'admin'], summary: 'Fil de suivi',
-    description: 'Messages et photos du fil, du plus ancien au plus récent : les `limit` derniers, ou ceux qui précèdent `before` (identifiant de message). Client et technicien : leurs interventions uniquement (404 sinon). Le texte s\'envoie par Socket.io (`message:send`), les photos par `POST /interventions/{id}/photos`.',
+    description: 'Messages et photos du fil, du plus ancien au plus récent : les `limit` derniers, ou ceux qui précèdent `before` (identifiant de message). Client et technicien : leurs interventions uniquement (404 sinon). Le texte s\'envoie par Socket.io (`message:send`), les photos par `POST /interventions/{id}/photos`. Une fois l\'intervention terminée ou annulée, le fil est en lecture seule pour tous (`readOnly`), administrateur compris.',
     query: schemas.interventionMessagesQuerySchema,
     success: ok('Page de messages', ref('InterventionMessagePage')),
     errors: [404],
