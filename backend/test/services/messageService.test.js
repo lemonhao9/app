@@ -64,7 +64,7 @@ describe('messageService.getMessages', () => {
         const page = await messageService.getMessages(1, 'client', 42, { before: 10, limit: 2 });
 
         expect(messageRepository.findByInterventionId).toHaveBeenCalledWith(42, { before: 10, limit: 3 });
-        expect(page).toEqual({ messages: [{ message_id: 1 }, { message_id: 2 }], hasMore: false });
+        expect(page).toEqual({ messages: [{ message_id: 1 }, { message_id: 2 }], hasMore: false, readOnly: false });
     });
 
     it('retire le plus ancien message en trop et signale la suite', async () => {
@@ -73,7 +73,16 @@ describe('messageService.getMessages', () => {
 
         const page = await messageService.getMessages(9, 'technician', 42, { limit: 2 });
 
-        expect(page).toEqual({ messages: [{ message_id: 2 }, { message_id: 3 }], hasMore: true });
+        expect(page).toEqual({ messages: [{ message_id: 2 }, { message_id: 3 }], hasMore: true, readOnly: false });
+    });
+
+    it.each(['terminée', 'annulée'])("signale un fil en lecture seule quand l'intervention est %s, sans empêcher la lecture", async (state) => {
+        interventionRepository.findById.mockResolvedValue({ ...intervention, state });
+        messageRepository.findByInterventionId.mockResolvedValue([{ message_id: 1 }]);
+
+        const page = await messageService.getMessages(1, 'client', 42, { limit: 50 });
+
+        expect(page).toEqual({ messages: [{ message_id: 1 }], hasMore: false, readOnly: true });
     });
 });
 
@@ -93,10 +102,33 @@ describe('messageService.sendMessage', () => {
 
         const result = await messageService.sendMessage(1, 'client', 42, 'Bonjour');
 
-        expect(messageRepository.create).toHaveBeenCalledWith({ interventionId: 42, userId: 1, content: 'Bonjour' });
+        expect(messageRepository.create).toHaveBeenCalledWith({ interventionId: 42, userId: 1, content: 'Bonjour', writableStates: ['prochainement', 'en cours'] });
         expect(to).toHaveBeenCalledWith('intervention:42');
         expect(emit).toHaveBeenCalledWith('message:new', message);
         expect(result).toEqual(message);
+    });
+
+    it.each([
+        ['le client', 1, 'client', 'terminée'],
+        ['le technicien', 9, 'technician', 'annulée'],
+        ["l'admin", 5, 'admin', 'terminée'],
+    ])("refuse (409) que %s écrive dans le fil d'une intervention %s, sans rien enregistrer ni diffuser", async (_label, userId, role, state) => {
+        interventionRepository.findById.mockResolvedValue({ ...intervention, state });
+
+        await expect(messageService.sendMessage(userId, role, 42, 'Bonjour')).rejects.toMatchObject({
+            status: 409,
+            message: "Le fil est en lecture seule : l'intervention est terminée ou annulée",
+        });
+        expect(messageRepository.create).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalled();
+    });
+
+    it("refuse (409) sans diffuser si l'intervention se termine entre la vérification et l'enregistrement", async () => {
+        interventionRepository.findById.mockResolvedValue(intervention);
+        messageRepository.create.mockResolvedValue(null);
+
+        await expect(messageService.sendMessage(1, 'client', 42, 'Bonjour')).rejects.toMatchObject({ status: 409 });
+        expect(emit).not.toHaveBeenCalled();
     });
 
     it("ne diffuse rien si l'enregistrement échoue", async () => {
@@ -135,5 +167,16 @@ describe('messageService.reassignmentMessage', () => {
 
     it("annonce un nouveau technicien quand l'intervention n'en avait plus", () => {
         expect(messageService.reassignmentMessage(null, slot).systemEvent).toBe('technician_changed');
+    });
+});
+
+describe('messageService.isReadOnly', () => {
+    it.each([
+        ['prochainement', false],
+        ['en cours', false],
+        ['terminée', true],
+        ['annulée', true],
+    ])("intervention %s : lecture seule = %s", (state, expected) => {
+        expect(messageService.isReadOnly({ state })).toBe(expected);
     });
 });

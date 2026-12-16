@@ -3782,7 +3782,7 @@
           "Interventions"
         ],
         "summary": "Fil de suivi",
-        "description": "Rôles : client, technicien, administrateur.\n\nMessages et photos du fil, du plus ancien au plus récent : les `limit` derniers, ou ceux qui précèdent `before` (identifiant de message). Client et technicien : leurs interventions uniquement (404 sinon). Le texte s'envoie par Socket.io (`message:send`), les photos par `POST /interventions/{id}/photos`.",
+        "description": "Rôles : client, technicien, administrateur.\n\nMessages et photos du fil, du plus ancien au plus récent : les `limit` derniers, ou ceux qui précèdent `before` (identifiant de message). Client et technicien : leurs interventions uniquement (404 sinon). Le texte s'envoie par Socket.io (`message:send`), les photos par `POST /interventions/{id}/photos`. Une fois l'intervention terminée ou annulée, le fil est en lecture seule pour tous (`readOnly`), administrateur compris.",
         "parameters": [
           {
             "name": "id",
@@ -5624,11 +5624,16 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "true quand l'intervention est terminée ou annulée : plus personne ne peut écrire"
           }
         },
         "required": [
           "messages",
-          "hasMore"
+          "hasMore",
+          "readOnly"
         ]
       },
       "InterventionDetail": {
