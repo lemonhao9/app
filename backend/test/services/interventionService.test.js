@@ -9,6 +9,7 @@ import * as zoneRepository from '../../src/repositories/zoneRepository.js';
 import * as feesRepository from '../../src/repositories/feesRepository.js';
 import * as productsRepository from '../../src/repositories/productsRepository.js';
 import * as messageRepository from '../../src/repositories/messageRepository.js';
+import * as companyRepository from '../../src/repositories/companyRepository.js';
 import * as db from '../../src/utils/db.js';
 
 vi.mock('../../src/repositories/interventionRepository.js');
@@ -19,6 +20,7 @@ vi.mock('../../src/repositories/zoneRepository.js');
 vi.mock('../../src/repositories/feesRepository.js');
 vi.mock('../../src/repositories/productsRepository.js');
 vi.mock('../../src/repositories/messageRepository.js');
+vi.mock('../../src/repositories/companyRepository.js');
 vi.mock('../../src/utils/socket.js');
 vi.mock('../../src/utils/db.js');
 
@@ -51,7 +53,7 @@ describe('interventionService.cancelIntervention', () => {
 
         const result = await interventionService.cancelIntervention(1, 'client', 1);
 
-        expect(interventionRepository.cancel).toHaveBeenCalledWith(1, ['prochainement']);
+        expect(interventionRepository.cancel).toHaveBeenCalledWith(1, ['prochainement'], { minNoticeHours: 2 });
         expect(result).toEqual({ intervention_id: 1, state: 'annulée' });
     });
 
@@ -124,6 +126,41 @@ describe('interventionService.cancelIntervention', () => {
         expect(emit).toHaveBeenCalledWith('message:new', expect.objectContaining({
             content: "Cette intervention a été annulée par l'administration.",
         }));
+    });
+
+    it.each([
+        ['le technicien', 9, 'technician'],
+        ["l'admin", 99, 'admin'],
+    ])("n'applique pas le délai de 2 h quand %s annule", async (_label, userId, role) => {
+        interventionRepository.findById.mockResolvedValue({ intervention_id: 1, client_id: 1, technician_id: 9, state: 'prochainement' });
+        interventionRepository.cancel.mockResolvedValue({ intervention_id: 1, state: 'annulée' });
+
+        await interventionService.cancelIntervention(userId, role, 1);
+
+        expect(interventionRepository.cancel).toHaveBeenCalledWith(1, ['prochainement', 'en cours'], { minNoticeHours: null });
+    });
+
+    it("refuse (409) l'annulation du client à moins de 2 h du rendez-vous, avec l'e-mail de la société", async () => {
+        interventionRepository.findById.mockResolvedValue({ intervention_id: 1, client_id: 1, technician_id: 9, state: 'prochainement' });
+        interventionRepository.cancel.mockResolvedValue(null);
+        companyRepository.find.mockResolvedValue({ email: 'contact@homecyclhome.fr' });
+
+        await expect(interventionService.cancelIntervention(1, 'client', 1)).rejects.toMatchObject({
+            status: 409,
+            message: "L'annulation en ligne n'est plus possible à moins de 2 heures du début du rendez-vous : contactez-nous par e-mail à contact@homecyclhome.fr.",
+        });
+        expect(socketUtil.getIO).not.toHaveBeenCalled();
+    });
+
+    it("refuse (409) l'annulation tardive même si l'e-mail de la société est introuvable", async () => {
+        interventionRepository.findById.mockResolvedValue({ intervention_id: 1, client_id: 1, technician_id: 9, state: 'prochainement' });
+        interventionRepository.cancel.mockResolvedValue(null);
+        companyRepository.find.mockResolvedValue(null);
+
+        await expect(interventionService.cancelIntervention(1, 'client', 1)).rejects.toMatchObject({
+            status: 409,
+            message: "L'annulation en ligne n'est plus possible à moins de 2 heures du début du rendez-vous : contactez-nous par e-mail.",
+        });
     });
 
 });
@@ -587,11 +624,20 @@ describe('interventionService.addPhotos', () => {
 });
 
 describe('interventionService — état modifié entre la lecture et l\'écriture', () => {
-    it("lève une 409 si l'annulation ne trouve plus l'intervention dans un état annulable", async () => {
-        interventionRepository.findById.mockResolvedValue({ intervention_id: 1, client_id: 1, technician_id: 9, state: 'prochainement' });
+    it.each([
+        ['client', 1],
+        ['technician', 9],
+    ])("lève une 409 « l'état vient de changer » si l'annulation (%s) ne trouve plus l'intervention dans un état annulable", async (role, userId) => {
+        interventionRepository.findById
+            .mockResolvedValueOnce({ intervention_id: 1, client_id: 1, technician_id: 9, state: 'prochainement' })
+            .mockResolvedValueOnce({ intervention_id: 1, client_id: 1, technician_id: 9, state: 'annulée' });
         interventionRepository.cancel.mockResolvedValue(null);
 
-        await expect(interventionService.cancelIntervention(1, 'client', 1)).rejects.toMatchObject({ status: 409 });
+        await expect(interventionService.cancelIntervention(userId, role, 1)).rejects.toMatchObject({
+            status: 409,
+            message: "L'état de cette intervention vient de changer, rechargez la page",
+        });
+        expect(companyRepository.find).not.toHaveBeenCalled();
     });
 
     it("lève une 409 si le démarrage ne trouve plus l'intervention 'prochainement'", async () => {

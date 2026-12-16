@@ -765,7 +765,7 @@ route('patch', '/interventions/{id}/reassign', {
 });
 route('patch', '/interventions/{id}/cancel', {
     operationId: 'cancelIntervention', tag: 'Interventions', roles: ['client', 'technician', 'admin'], summary: 'Annuler une intervention',
-    description: 'Client : intervention à venir. Technicien et administrateur : à venir ou en cours ; un message est alors envoyé dans le chat de l\'intervention.',
+    description: 'Client : intervention à venir, au plus tard 2 heures avant le début du créneau (heure de Paris, CGV) ; passé ce délai, 409 avec l\'e-mail de la société. Technicien et administrateur : à venir ou en cours, sans délai ; un message est alors envoyé dans le chat de l\'intervention.',
     success: ok('Intervention annulée', wrap('intervention', ref('Intervention'))),
     errors: [404, 409],
 });

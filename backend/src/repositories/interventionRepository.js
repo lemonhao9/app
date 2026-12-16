@@ -1,4 +1,5 @@
 import pool from '../utils/db.js';
+import { APP_TIMEZONE } from '../utils/slotPlanning.js';
 
 export async function create({ bikeId, slotId, technicianId, clientId, address, totalPrice, feePrice }, runner = pool) {
     const result = await runner.query(
@@ -38,12 +39,17 @@ export async function findById(interventionId, runner = pool) {
     return result.rows[0] ?? null;
 }
 
-export async function cancel(interventionId, allowedStates, runner = pool) {
+export async function cancel(interventionId, allowedStates, { minNoticeHours = null } = {}, runner = pool) {
     const result = await runner.query(
-        `UPDATE intervention SET state = 'annulée'
-         WHERE intervention_id = $1 AND state = ANY($2::intervention_state[])
-         RETURNING intervention_id, state, total_price, is_paid, bike_id, slot_id, technician_id, client_id, address_id`,
-        [interventionId, allowedStates]
+        `UPDATE intervention i SET state = 'annulée'
+         WHERE i.intervention_id = $1 AND i.state = ANY($2::intervention_state[])
+           AND ($3::integer IS NULL OR EXISTS (
+               SELECT 1 FROM slot s
+               WHERE s.slot_id = i.slot_id
+                 AND (s.day + s.start_at) AT TIME ZONE $4::text > now() + make_interval(hours => $3::integer)
+           ))
+         RETURNING i.intervention_id, i.state, i.total_price, i.is_paid, i.bike_id, i.slot_id, i.technician_id, i.client_id, i.address_id`,
+        [interventionId, allowedStates, minNoticeHours, APP_TIMEZONE]
     );
     return result.rows[0] ?? null;
 }

@@ -8,10 +8,21 @@ import * as zoneRepository from '../repositories/zoneRepository.js';
 import * as feesRepository from '../repositories/feesRepository.js';
 import * as productsRepository from '../repositories/productsRepository.js';
 import * as messageRepository from '../repositories/messageRepository.js';
+import * as companyRepository from '../repositories/companyRepository.js';
 import { broadcastMessage, reassignmentMessage } from './messageService.js';
+
+export const CLIENT_CANCEL_NOTICE_HOURS = 2;
 
 function stateChangedError() {
     const err = new Error("L'état de cette intervention vient de changer, rechargez la page");
+    err.status = 409;
+    return err;
+}
+
+async function tooLateToCancelError() {
+    const company = await companyRepository.find();
+    const contact = company?.email ? `contactez-nous par e-mail à ${company.email}` : 'contactez-nous par e-mail';
+    const err = new Error(`L'annulation en ligne n'est plus possible à moins de ${CLIENT_CANCEL_NOTICE_HOURS} heures du début du rendez-vous : ${contact}.`);
     err.status = 409;
     return err;
 }
@@ -174,13 +185,19 @@ export async function cancelIntervention(userId, role, interventionId) {
         err.status = 404;
         throw err;
     }
-    const allowedStates = ['technician', 'admin'].includes(role) ? ['prochainement', 'en cours'] : ['prochainement']; if (!allowedStates.includes(intervention.state)) {
+    const allowedStates = ['technician', 'admin'].includes(role) ? ['prochainement', 'en cours'] : ['prochainement'];
+    if (!allowedStates.includes(intervention.state)) {
         const err = new Error('Cette intervention ne peut plus être annulée');
         err.status = 409;
         throw err;
     }
-    const cancelled = await interventionRepository.cancel(interventionId, allowedStates);
-    if (!cancelled) throw stateChangedError();
+    const minNoticeHours = role === 'client' ? CLIENT_CANCEL_NOTICE_HOURS : null;
+    const cancelled = await interventionRepository.cancel(interventionId, allowedStates, { minNoticeHours });
+    if (!cancelled) {
+        const current = minNoticeHours ? await interventionRepository.findById(interventionId) : null;
+        if (current && allowedStates.includes(current.state)) throw await tooLateToCancelError();
+        throw stateChangedError();
+    }
     if (['technician', 'admin'].includes(role)) {
         getIO()?.to(`intervention:${interventionId}`).emit('message:new', {
             user_id: userId,
