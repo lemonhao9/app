@@ -386,6 +386,15 @@ describe('interventionService.getMyInterventions', () => {
         expect(result).toEqual({ interventions: [{ intervention_id: 1 }, { intervention_id: 2 }], hasMore: false });
     });
 
+
+    it("demande l'heure limite d'annulation avec le délai client de 2 h", async () => {
+        interventionRepository.findByClientId.mockResolvedValue([]);
+
+        await interventionService.getMyInterventions(1, { sort: 'asc', limit: 6, offset: 12 });
+
+        expect(interventionRepository.findByClientId).toHaveBeenCalledWith(1, { sort: 'asc', limit: 6, offset: 12, cancelNoticeHours: 2 });
+    });
+
     it("indique hasMore=true et tronque la ligne en trop quand il y a une page suivante", async () => {
         const rows = Array.from({ length: 7 }, (_, i) => ({ intervention_id: i + 1 }));
         interventionRepository.findByClientId.mockResolvedValue(rows);

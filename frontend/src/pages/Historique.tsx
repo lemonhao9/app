@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, GeoJSON as GeoJsonLayer } from "react-leaflet";
 import { apiFetch } from "@/services/http";
+import { cancelIntervention } from "@/services/interventions";
+import { useCompany } from "@/context/useCompany";
 import { formatDuration } from "@/lib/format";
 
 interface InterventionSummary {
@@ -23,6 +25,7 @@ interface InterventionSummary {
     city: string | null;
     latitude: number;
     longitude: number;
+    cancel_deadline: string | null;
 }
 
 const STATE_LABELS: Record<string, string> = {
@@ -40,6 +43,13 @@ function formatDay(day: string): string {
     return new Date(day).toLocaleDateString('fr-FR');
 }
 
+function formatDeadline(iso: string): string {
+    const date = new Date(iso);
+    const dayLabel = date.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+    const timeLabel = date.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
+    return `${dayLabel} à ${timeLabel}`;
+}
+
 const PAGE_SIZE = 6;
 
 export function Historique() {
@@ -49,11 +59,20 @@ export function Historique() {
     const [hasMore, setHasMore] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [now, setNow] = useState(() => Date.now());
+    const [cancellingId, setCancellingId] = useState<number | null>(null);
+    const [cancelErrors, setCancelErrors] = useState<Record<number, string>>({});
+    const { company } = useCompany();
+
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 30_000);
+        return () => clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         setLoading(true);
         setError(null);
-                apiFetch(`/api/v1/interventions/me?sort=${sort}&limit=${PAGE_SIZE}&offset=0`)
+        apiFetch(`/api/v1/interventions/me?sort=${sort}&limit=${PAGE_SIZE}&offset=0`)
             .then(res => { if (!res.ok) throw new Error(); return res.json(); })
             .then(data => {
                 setInterventions(data.interventions);
@@ -73,6 +92,27 @@ export function Historique() {
                 setOffset(prev => prev + PAGE_SIZE);
             })
             .catch(() => setError('Impossible de charger la suite.'));
+    }
+
+    function handleCancel(iv: InterventionSummary) {
+        if (!window.confirm(`Annuler le rendez-vous du ${formatDay(iv.day)} à ${formatTime(iv.start_at)} ? Le créneau sera libéré et l'annulation est définitive.`)) return;
+        setCancellingId(iv.intervention_id);
+        setCancelErrors(prev => {
+            const next = { ...prev };
+            delete next[iv.intervention_id];
+            return next;
+        });
+        cancelIntervention(iv.intervention_id)
+            .then(({ intervention }) => {
+                setInterventions(prev => prev.map(item => item.intervention_id === intervention.intervention_id
+                    ? { ...item, state: intervention.state, cancel_deadline: null }
+                    : item));
+            })
+            .catch((err: unknown) => {
+                const message = err instanceof Error && err.message !== 'Erreur' ? err.message : "Impossible d'annuler ce rendez-vous. Réessayez.";
+                setCancelErrors(prev => ({ ...prev, [iv.intervention_id]: message }));
+            })
+            .finally(() => setCancellingId(null));
     }
 
     return (
@@ -107,6 +147,27 @@ export function Historique() {
                         <p className="text-xs text-gray-600">De {formatTime(iv.start_at)} à {formatTime(iv.ended_at)}</p>
                         {iv.technician_name && <p className="text-xs text-gray-600">Technicien : {iv.technician_name}</p>}
                         <p className="text-xs text-gray-600">{iv.address_name}{iv.city ? `, ${iv.city}` : ''} — Zone {iv.zone_name}</p>
+                        {iv.state === 'prochainement' && iv.cancel_deadline && (
+                            new Date(iv.cancel_deadline).getTime() > now ? (
+                                <div className="flex flex-col gap-1">
+                                    <p className="text-xs text-gray-500">Annulable en ligne jusqu'au {formatDeadline(iv.cancel_deadline)}</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCancel(iv)}
+                                        disabled={cancellingId === iv.intervention_id}
+                                        className="self-start border border-red-600 text-red-600 rounded-md px-3 py-1 text-xs hover:bg-red-50 disabled:opacity-50"
+                                    >
+                                        {cancellingId === iv.intervention_id ? 'Annulation...' : 'Annuler le rendez-vous'}
+                                    </button>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-gray-600">
+                                    Annulation en ligne impossible à moins de 2 heures du rendez-vous : contactez-nous à{' '}
+                                    <a href={`mailto:${company.email}`} className="underline">{company.email}</a>.
+                                </p>
+                            )
+                        )}
+                        {cancelErrors[iv.intervention_id] && <p className="text-xs text-red-600">{cancelErrors[iv.intervention_id]}</p>}
                         <div style={{ height: '150px' }}>
                             <MapContainer center={[iv.latitude, iv.longitude]} zoom={12} style={{ height: '100%' }} zoomControl={false} dragging={false} scrollWheelZoom={false}>
                                 <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />

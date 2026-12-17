@@ -73,7 +73,7 @@ export async function complete(interventionId, { totalPrice, isPaid }, runner = 
     return result.rows[0] ?? null;
 }
 
-export async function findByClientId(clientId, { sort, limit, offset }, runner = pool) {
+export async function findByClientId(clientId, { sort, limit, offset, cancelNoticeHours }, runner = pool) {
     const dir = sort === 'asc' ? 'ASC' : 'DESC';
     const result = await runner.query(
         `SELECT
@@ -83,7 +83,10 @@ export async function findByClientId(clientId, { sort, limit, offset }, runner =
             s.day, s.start_at, s.ended_at,
             z.zone_id, z.name AS zone_name, z.color AS zone_color, z.geojson,
             t.name AS technician_name,
-            i.address_name, i.address_city AS city, i.address_latitude AS latitude, i.address_longitude AS longitude
+            i.address_name, i.address_city AS city, i.address_latitude AS latitude, i.address_longitude AS longitude,
+            CASE WHEN i.state = 'prochainement'
+                THEN (s.day + s.start_at) AT TIME ZONE $4::text - make_interval(hours => $5::integer)
+            END AS cancel_deadline
         FROM intervention i
         LEFT JOIN bike b ON b.bike_id = i.bike_id
         JOIN slot s ON s.slot_id = i.slot_id
@@ -93,7 +96,7 @@ export async function findByClientId(clientId, { sort, limit, offset }, runner =
         WHERE i.client_id = $1
         ORDER BY s.day ${dir}, s.start_at ${dir}
         LIMIT $2 OFFSET $3`,
-        [clientId, limit + 1, offset]
+        [clientId, limit + 1, offset, APP_TIMEZONE, cancelNoticeHours]
     );
     return result.rows;
 }

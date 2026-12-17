@@ -306,7 +306,7 @@ export async function completeIntervention(technicianId, interventionId, { total
 }
 
 export async function getMyInterventions(clientId, { sort, limit, offset }) {
-    const rows = await interventionRepository.findByClientId(clientId, { sort, limit, offset });
+    const rows = await interventionRepository.findByClientId(clientId, { sort, limit, offset, cancelNoticeHours: CLIENT_CANCEL_NOTICE_HOURS });
     const hasMore = rows.length > limit;
     return { interventions: rows.slice(0, limit), hasMore };
 }

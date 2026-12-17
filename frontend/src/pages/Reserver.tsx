@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import { MapContainer, TileLayer, GeoJSON as GeoJsonLayer } from "react-leaflet";
 import { Button } from "@/components/ui/button";
 import { useAuth } from '@/context/useAuth';
+import { useCompany } from '@/context/useCompany';
 import { apiFetch } from "@/services/http";
 import { formatDuration } from "@/lib/format";
+
 interface Bike {
     bike_id: number;
     brand: string | null;
@@ -387,6 +389,8 @@ function RecapStep({
     productIds: number[];
     photosCount: number;
 }) {
+
+    const { company } = useCompany();
     const [bikes, setBikes] = useState<Bike[]>([]);
     const [fees, setFees] = useState<Fee[]>([]);
     const [addresses, setAddresses] = useState<Address[]>([]);
@@ -460,6 +464,11 @@ function RecapStep({
                 <span>{total.toFixed(2).replace('.', ',')}€</span>
             </div>
             <p className="text-xs text-gray-400">Réglé sur place auprès du technicien, par carte ou en espèces.</p>
+            <p className="text-xs text-gray-500">
+                Vous pourrez annuler ce rendez-vous depuis votre historique jusqu'à 2 heures avant le début du créneau.
+                Passé ce délai, contactez-nous à <a href={`mailto:${company.email}`} className="underline">{company.email}</a>.
+                Voir les <Link to="/cgv" className="underline">conditions générales de vente</Link>.
+            </p>
         </div>
     );
 }

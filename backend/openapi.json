@@ -5478,6 +5478,14 @@
               "string",
               "null"
             ]
+          },
+          "cancel_deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Heure limite d'annulation en ligne par le client (début du créneau moins 2 h, heure de Paris) ; null si l'intervention n'est plus à venir"
           }
         },
         "required": [
@@ -5495,7 +5503,7 @@
           "address_name",
           "city"
         ],
-        "description": "Ligne de liste. Client : zone_color, geojson, latitude, longitude, technician_name. Technicien (jour) : zone_color, geojson, latitude, longitude. Technicien (historique) : client_id, client_name. Admin : bike_id, fee_id, client_id, client_name, technician_id, technician_name."
+        "description": "Ligne de liste. Client : zone_color, geojson, latitude, longitude, technician_name, cancel_deadline. Technicien (jour) : zone_color, geojson, latitude, longitude. Technicien (historique) : client_id, client_name. Admin : bike_id, fee_id, client_id, client_name, technician_id, technician_name."
       },
       "InterventionPage": {
         "type": "object",
